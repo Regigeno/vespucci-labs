@@ -1,29 +1,48 @@
 import { NoiseLayer } from "../fx/Noise";
+import { drawAirlockBackdrop, drawAirlockForeground } from "../gfx/rooms/airlockRoom";
+import { drawCellBackdrop, drawCellForeground } from "../gfx/rooms/cellRoom";
+import { drawSpineBackdrop, drawSpineForeground } from "../gfx/rooms/spineRoom";
+import { valueNoise } from "../gfx/palette";
+import { cameraAnchorFor, drawAgentSprite } from "../gfx/sprites";
+import { rollPoseVariant, type PoseVariant } from "../gfx/sprites/types";
 import { clockLabel } from "../sim/night";
-import { asset, el, img } from "../ui/dom";
-import type { CameraDef } from "./cameras";
+import type { AgentId, CellId } from "../sim/types";
+import { el } from "../ui/dom";
+import { cameraZone, type CameraDef } from "./cameras";
 
-/** One CCTV monitor: photo, grain, rolling band, timestamp, and static on cuts. */
+const FEED_W = 960;
+const FEED_H = 540;
+
+/** One CCTV monitor: live stylized 2D canvas room + animated multi-pose sprites, grain, rolling band, timestamp, and static on cuts. */
 export class CameraFeed {
   readonly root: HTMLElement;
-  private readonly image: HTMLImageElement;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly ctx: CanvasRenderingContext2D;
   private readonly noise = new NoiseLayer(240, 135, "feed-noise");
   private readonly code: HTMLElement;
   private readonly label: HTMLElement;
   private readonly stamp: HTMLElement;
   private readonly lost: HTMLElement;
-  private src = "";
+
+  private activeCamera: CameraDef | null = null;
+  private presentAgents: AgentId[] = [];
+  private variants = new Map<AgentId, PoseVariant>();
   private staticTime = 0;
   private sweep = Math.random() * 10;
+  private time = 0;
 
   constructor() {
-    this.image = img("", "feed-image");
+    this.canvas = el("canvas", "feed-canvas") as HTMLCanvasElement;
+    this.canvas.width = FEED_W;
+    this.canvas.height = FEED_H;
+    this.ctx = this.canvas.getContext("2d")!;
+
     this.code = el("span", "feed-code");
     this.label = el("span", "feed-label");
     this.stamp = el("span", "feed-stamp");
     this.lost = el("div", "feed-lost", ["SIGNAL INTERRUPTED"]);
     this.root = el("div", "feed", [
-      el("div", "feed-frame", [this.image]),
+      el("div", "feed-frame", [this.canvas]),
       this.noise.canvas,
       el("div", "feed-scan"),
       el("div", "feed-vignette"),
@@ -35,12 +54,22 @@ export class CameraFeed {
     ]);
   }
 
-  show(camera: CameraDef, src: string, cut: boolean): void {
+  /**
+   * Bind the active camera feed, present agents, and roll deterministic FNAF-1-style
+   * `standard` / `alt` pose variants whenever the room or occupancy seed changes.
+   */
+  show(camera: CameraDef, agents: AgentId[], variantSeed: number, cut: boolean): void {
+    const cameraChanged = this.activeCamera?.node !== camera.node;
+    this.activeCamera = camera;
+    this.presentAgents = agents;
     this.code.textContent = `CAM ${camera.code}`;
     this.label.textContent = camera.label.toUpperCase();
-    if (src !== this.src) {
-      this.src = src;
-      this.image.src = asset(src);
+
+    if (cameraChanged || cut || agents.some((a) => !this.variants.has(a))) {
+      this.variants.clear();
+      agents.forEach((agent, i) => {
+        this.variants.set(agent, rollPoseVariant(variantSeed * 7 + i * 13 + camera.code.charCodeAt(1)));
+      });
     }
     if (cut) this.staticTime = Math.max(this.staticTime, 0.28);
   }
@@ -50,16 +79,63 @@ export class CameraFeed {
     this.staticTime = Math.max(this.staticTime, seconds);
   }
 
-  update(dt: number, elapsed: number, secondsPerHour: number): void {
+  update(dt: number, elapsed: number, secondsPerHour: number, tension = 0): void {
+    this.time += dt;
     this.sweep += dt;
     const sx = Math.sin(this.sweep * 0.16) * 1.6;
     const sy = Math.cos(this.sweep * 0.11) * 0.8;
-    this.image.style.transform = `scale(1.1) translate(${sx}%, ${sy}%)`;
+    this.canvas.style.transform = `scale(1.1) translate(${sx}%, ${sy}%)`;
+
+    this.drawScene(tension);
+
     this.staticTime = Math.max(0, this.staticTime - dt);
     const strength = this.staticTime > 0 ? 0.9 : 0.12;
     this.noise.draw(dt, strength);
     this.root.classList.toggle("disturbed", this.staticTime > 0);
     this.lost.classList.toggle("show", this.staticTime > 0.6);
     this.stamp.textContent = `NIGHT 01  ${clockLabel(elapsed, secondsPerHour)}`;
+  }
+
+  private drawScene(tension: number): void {
+    const cam = this.activeCamera;
+    if (!cam) return;
+    const ctx = this.ctx;
+    const zone = cameraZone(cam.node);
+    const flicker = 0.72 + valueNoise(this.time * 5.8) * 0.28;
+    const roomState = { time: this.time, flicker };
+    const occupied = this.presentAgents.length > 0;
+
+    // 1. Room architectural backdrop & back-layer props
+    if (zone === "airlock") {
+      drawAirlockBackdrop(ctx, FEED_W, FEED_H, roomState, occupied);
+    } else if (zone === "spine") {
+      drawSpineBackdrop(ctx, FEED_W, FEED_H, roomState);
+    } else {
+      drawCellBackdrop(ctx, cam.node as CellId, FEED_W, FEED_H, roomState);
+    }
+
+    // 2. Animated animatronic sprites in their room-specific FNAF-1 pose
+    const count = this.presentAgents.length;
+    for (let i = 0; i < count; i++) {
+      const agent = this.presentAgents[i];
+      const anchor = cameraAnchorFor(zone, agent, i, count, FEED_W, FEED_H);
+      const variant = this.variants.get(agent) ?? "standard";
+      drawAgentSprite(ctx, agent, anchor, {
+        time: this.time,
+        pose: zone,
+        variant,
+        tension,
+        flicker,
+      });
+    }
+
+    // 3. Foreground occlusion (glass mullions, foreground racks, airlock beacon wash, surface grain)
+    if (zone === "airlock") {
+      drawAirlockForeground(ctx, FEED_W, FEED_H, roomState, occupied);
+    } else if (zone === "spine") {
+      drawSpineForeground(ctx, FEED_W, FEED_H, roomState);
+    } else {
+      drawCellForeground(ctx, cam.node as CellId, FEED_W, FEED_H, roomState);
+    }
   }
 }

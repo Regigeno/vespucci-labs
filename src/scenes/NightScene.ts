@@ -1,5 +1,7 @@
 import type { Game, Scene } from "../game";
 import type { VoiceHandle } from "../audio/AudioEngine";
+import { drawGlow, drawSurfaceGrain, hash1 } from "../gfx/palette";
+import { drawAgentSprite } from "../gfx/sprites";
 import { NIGHT_ONE } from "../sim/config";
 import { NightSim } from "../sim/night";
 import { AGENT_NAMES, type AgentId, type NodeId, type SimEvent } from "../sim/types";
@@ -8,8 +10,7 @@ import { GptScript } from "../script/gpt";
 import { OfficeView } from "../night/OfficeView";
 import { PAGES, Terminal, type TerminalPage } from "../night/Terminal";
 import { Hud } from "../night/Hud";
-import { ALL_FEED_IMAGES } from "../night/cameras";
-import { asset, el, img, preload } from "../ui/dom";
+import { el } from "../ui/dom";
 
 export interface NightOutcome {
   result: "dawn" | "breach";
@@ -21,9 +22,11 @@ export interface NightOutcome {
   peakHeat: number;
 }
 
-type Ending = { kind: "breach" | "dawn"; t: number; fired: Set<string> };
+type Ending = { kind: "breach" | "dawn"; t: number; fired: Set<string>; agent: AgentId };
 
 const FIRST_CONTACT_LATEST = 115;
+const SCARE_W = 960;
+const SCARE_H = 540;
 
 export class NightScene implements Scene {
   readonly root: HTMLElement;
@@ -34,6 +37,8 @@ export class NightScene implements Scene {
   private readonly terminal: Terminal;
   private readonly hud: Hud;
   private readonly jumpscare: HTMLElement;
+  private readonly scareCanvas: HTMLCanvasElement;
+  private readonly scareCtx: CanvasRenderingContext2D;
   private readonly dawnOverlay: HTMLElement;
 
   private holdKey = false;
@@ -63,7 +68,12 @@ export class NightScene implements Scene {
       () => this.answerPhone(),
       (id) => this.director.choose(id),
     );
-    this.jumpscare = el("div", "jumpscare", [img(asset("jumpscare_gpt.jpg"))]);
+    this.scareCanvas = el("canvas", "jumpscare-canvas") as HTMLCanvasElement;
+    this.scareCanvas.width = SCARE_W;
+    this.scareCanvas.height = SCARE_H;
+    this.scareCtx = this.scareCanvas.getContext("2d")!;
+    this.jumpscare = el("div", "jumpscare", [this.scareCanvas]);
+
     this.dawnOverlay = el("div", "dawn-overlay", [
       el("div", "dawn-time", ["6:00 AM"]),
       el("div", "dawn-sub", ["Shift complete"]),
@@ -83,7 +93,6 @@ export class NightScene implements Scene {
   }
 
   enter(): void {
-    void preload([...ALL_FEED_IMAGES, "jumpscare_gpt.jpg", "seal_texture.jpg"]);
     this.game.audio.setRain(0.7, true, 2);
     this.game.audio.setHum(1, 2);
     this.terminal.setCamera("cell_gpt");
@@ -111,6 +120,19 @@ export class NightScene implements Scene {
       line: this.director.speaking?.line.id ?? null,
       choice: this.director.pendingChoice?.line.id ?? null,
     };
+  }
+
+  /** Debug helper (?debug) to move any of the 7 agents to any room and inspect its pose live. */
+  setLocation(agent: AgentId, node: NodeId): void {
+    const prev = this.sim.state.locations[agent];
+    this.sim.state.locations[agent] = node;
+    this.terminal.flagMovement([prev, node]);
+  }
+
+  /** Debug helper (?debug) to preview any agent's animated jumpscare sequence. */
+  triggerScare(agent: AgentId = "gpt"): void {
+    this.sim.state.breachedBy = agent;
+    this.startEnding("breach", agent);
   }
 
   update(dt: number): void {
@@ -170,6 +192,8 @@ export class NightScene implements Scene {
     });
 
     this.office.update(dt, {
+      elapsed: s.elapsed,
+      secondsPerHour: this.sim.config.secondsPerHour,
       sealShut: s.seal.shut,
       forcedOpen: s.seal.forcedOpen,
       heat: s.seal.heat,
@@ -262,10 +286,10 @@ export class NightScene implements Scene {
         this.hud.showToast("SEAL HEAT CRITICAL");
         break;
       case "breach":
-        this.startEnding("breach");
+        this.startEnding("breach", event.agent);
         break;
       case "dawn":
-        this.startEnding("dawn");
+        this.startEnding("dawn", "gpt");
         break;
       default:
         break;
@@ -379,8 +403,8 @@ export class NightScene implements Scene {
 
   // ------------------------------------------------------------------ endings
 
-  private startEnding(kind: "breach" | "dawn"): void {
-    this.ending = { kind, t: 0, fired: new Set() };
+  private startEnding(kind: "breach" | "dawn", agent: AgentId): void {
+    this.ending = { kind, t: 0, fired: new Set(), agent };
     this.holdKey = false;
     this.holdPointer = false;
     this.terminal.setOpen(false);
@@ -412,10 +436,58 @@ export class NightScene implements Scene {
         this.jumpscare.classList.add("show");
         this.game.audio.screech();
       });
+      if (ending.t >= 1.6) {
+        this.drawJumpscare(ending.agent, ending.t - 1.6);
+      }
       at("out", 3.7, () => this.game.goGameOver(this.outcome("breach")));
     } else {
       at("out", 10, () => this.game.goShiftComplete(this.outcome("dawn")));
     }
+  }
+
+  private drawJumpscare(agent: AgentId, scareTime: number): void {
+    const ctx = this.scareCtx;
+    const progress = Math.min(1, scareTime / 2.1);
+    const strobe = Math.sin(scareTime * 52) > 0 ? 1 : 0.35;
+
+    // Dark office-breach crimson flash backdrop
+    ctx.fillStyle = "#090406";
+    ctx.fillRect(0, 0, SCARE_W, SCARE_H);
+    drawGlow(ctx, SCARE_W * 0.5, SCARE_H * 0.48, SCARE_W * 0.6, `rgba(175, 22, 18, ${0.65 * strobe})`, "rgba(10, 4, 6, 0)");
+
+    // Kinetic speed sparks & debris streaks
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 196, 165, ${0.42 * strobe})`;
+    ctx.lineWidth = 2;
+    const tick = Math.floor(scareTime * 24);
+    for (let i = 0; i < 18; i++) {
+      const a = hash1(tick * 7 + i * 13) * Math.PI * 2;
+      const r0 = 95 + hash1(tick * 11 + i * 19) * 140;
+      const r1 = r0 + 70 + hash1(i * 23) * 120;
+      ctx.beginPath();
+      ctx.moveTo(SCARE_W * 0.5 + Math.cos(a) * r0, SCARE_H * 0.48 + Math.sin(a) * r0);
+      ctx.lineTo(SCARE_W * 0.5 + Math.cos(a) * r1, SCARE_H * 0.48 + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Animated breaching animatronic sprite
+    drawAgentSprite(
+      ctx,
+      agent,
+      { x: SCARE_W * 0.52, y: SCARE_H * 0.68, scale: 1.42 },
+      {
+        time: scareTime,
+        pose: "jumpscare",
+        variant: "alt",
+        tension: 1,
+        flicker: strobe,
+        scareProgress: progress,
+      },
+    );
+
+    drawGlow(ctx, SCARE_W * 0.5, SCARE_H * 0.5, SCARE_W * 0.58, "rgba(0,0,0,0)", "rgba(0,0,0,0.75)");
+    drawSurfaceGrain(ctx, SCARE_W, SCARE_H, 0.32);
   }
 
   private outcome(result: "dawn" | "breach"): NightOutcome {

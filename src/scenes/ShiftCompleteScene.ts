@@ -1,14 +1,18 @@
 import type { Game, Scene } from "../game";
-import { asset, el, img } from "../ui/dom";
+import { drawFacilityExterior } from "../gfx/rooms/exteriorScenes";
+import { el } from "../ui/dom";
 import type { NightOutcome } from "./NightScene";
 
 const AUTO_RETURN = 14;
+const BG_W = 1280;
+const BG_H = 720;
 
 export class ShiftCompleteScene implements Scene {
   readonly root: HTMLElement;
   private t = 0;
   private leaving = false;
   private readonly countdown: HTMLElement;
+  private readonly bgCtx: CanvasRenderingContext2D;
 
   constructor(
     private readonly game: Game,
@@ -19,8 +23,14 @@ export class ShiftCompleteScene implements Scene {
     const back = el("button", "title-btn primary", ["Return to title"]);
     back.addEventListener("click", () => this.leave());
 
+    const bg = el("canvas", "sc-canvas") as HTMLCanvasElement;
+    bg.width = BG_W;
+    bg.height = BG_H;
+    this.bgCtx = bg.getContext("2d")!;
+    drawFacilityExterior(this.bgCtx, BG_W, BG_H, 0, 1);
+
     this.root = el("div", "scene shift-complete", [
-      el("div", "sc-bg", [img(asset("title_bg.jpg"))]),
+      el("div", "sc-bg", [bg]),
       el("div", "sc-shade"),
       el("div", "sc-card", [
         el("div", "sc-kicker", ["Night 1 · 12:00 AM – 6:00 AM"]),
@@ -47,6 +57,7 @@ export class ShiftCompleteScene implements Scene {
 
   update(dt: number): void {
     this.t += dt / this.game.params.speed;
+    drawFacilityExterior(this.bgCtx, BG_W, BG_H, this.t, 1);
     const left = Math.max(0, Math.ceil(AUTO_RETURN - this.t));
     this.countdown.textContent = `Returning to title in ${left}s`;
     if (this.t >= AUTO_RETURN) this.leave();

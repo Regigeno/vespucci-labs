@@ -1,13 +1,15 @@
 import { STAGE_H, STAGE_W } from "../constants";
-import { asset, el, img } from "../ui/dom";
+import { OFFICE_H, OFFICE_W, OfficeRoomRenderer } from "../gfx/rooms/officeRoom";
+import { getSealTextureDataUrl } from "../gfx/rooms/sealTexture";
+import { el } from "../ui/dom";
 
 /** Inner office canvas is wider than the stage so the player can look around. */
-const INNER_W = 1904;
-const INNER_H = 1071;
+const INNER_W = OFFICE_W;
+const INNER_H = OFFICE_H;
 const PAN_X = INNER_W - STAGE_W;
 const PAN_Y = INNER_H - STAGE_H;
 
-/** Hotspots in percentages of the office photo. */
+/** Hotspots in percentages of the office canvas. */
 const SPOTS = {
   monitor: { left: 35.2, top: 47.4, width: 13.9, height: 20.8 },
   phone: { left: 7.0, top: 66.5, width: 18, height: 21 },
@@ -22,6 +24,8 @@ const pct = (r: { left: number; top: number; width?: number; height?: number }):
   `left:${r.left}%;top:${r.top}%;` + (r.width !== undefined ? `width:${r.width}%;height:${r.height}%;` : "");
 
 export interface OfficeViewState {
+  elapsed: number;
+  secondsPerHour: number;
   sealShut: boolean;
   forcedOpen: boolean;
   heat: number;
@@ -35,6 +39,9 @@ export interface OfficeViewState {
 export class OfficeView {
   readonly root: HTMLElement;
   private readonly inner: HTMLElement;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly renderer = new OfficeRoomRenderer();
   private readonly shutter: HTMLElement;
   private readonly presence: HTMLElement;
   private readonly tube: HTMLElement;
@@ -47,13 +54,18 @@ export class OfficeView {
   private target = { x: 0.5, y: 0.5 };
   private pan = { x: 0.5, y: 0.5 };
   private flickerTimer = 2;
+  private flickerValue = 0.95;
   private time = 0;
   private shake = 0;
 
   constructor(onMonitor: () => void, onPhone: () => void) {
-    this.shutter = el("div", "seal-shutter", [el("div", "seal-shutter-face")], {
-      style: `background-image:url(${asset("seal_texture.jpg")})`,
-    });
+    const sealUrl = getSealTextureDataUrl();
+    this.shutter = el(
+      "div",
+      "seal-shutter",
+      [el("div", "seal-shutter-face")],
+      sealUrl ? { style: `background-image:url(${sealUrl})` } : {},
+    );
     this.presence = el("div", "presence", [el("div", "presence-ring")]);
     this.heatGlow = el("div", "seal-heat-glow");
     const doorway = el("div", "office-doorway", [this.presence, this.shutter, this.heatGlow], { style: pct(SPOTS.doorway) });
@@ -74,8 +86,13 @@ export class OfficeView {
     });
     this.phone.addEventListener("click", onPhone);
 
+    this.canvas = el("canvas", "office-bg") as HTMLCanvasElement;
+    this.canvas.width = INNER_W;
+    this.canvas.height = INNER_H;
+    this.ctx = this.canvas.getContext("2d")!;
+
     this.inner = el("div", "office-inner", [
-      img(asset("office.jpg"), "office-bg"),
+      this.canvas,
       this.tube,
       doorway,
       this.lampOpen,
@@ -129,8 +146,21 @@ export class OfficeView {
     this.flickerTimer -= dt;
     if (this.flickerTimer <= 0) {
       this.flickerTimer = 0.05 + (Math.random() < 0.15 ? 0.05 : Math.random() * 4);
-      this.tube.style.opacity = String(Math.random() < 0.25 ? 0.15 + Math.random() * 0.4 : 0.9 + Math.random() * 0.1);
+      this.flickerValue = Math.random() < 0.25 ? 0.15 + Math.random() * 0.4 : 0.9 + Math.random() * 0.1;
+      this.tube.style.opacity = String(this.flickerValue);
     }
+
+    this.renderer.render(this.ctx, {
+      time: this.time,
+      elapsed: s.elapsed,
+      secondsPerHour: s.secondsPerHour,
+      flicker: this.flickerValue,
+      contactOpen: s.contactOpen,
+      ringing: s.ringing,
+      onCall: s.onCall,
+      gptInAirlock: s.gptInAirlock,
+      sealShut: s.sealShut,
+    });
 
     this.shutter.classList.toggle("down", s.sealShut);
     this.lampShut.classList.toggle("on", s.sealShut);

@@ -1,4 +1,5 @@
-import type { AgentId, NodeId } from "../sim/types";
+import { ROSTER, type AgentId, type NodeId } from "../sim/types";
+import type { CameraZone } from "../gfx/sprites/types";
 
 export interface CameraDef {
   node: Exclude<NodeId, "office">;
@@ -24,32 +25,14 @@ export function cameraFor(node: NodeId): CameraDef | undefined {
   return CAMERAS.find((c) => c.node === node);
 }
 
-/** Which photo a camera shows, given where everyone is. */
-export function feedImage(node: NodeId, locations: Record<AgentId, NodeId>): string {
-  const gptHere = locations.gpt === node;
-  switch (node) {
-    case "airlock":
-      return gptHere ? "cam_airlock_gpt.jpg" : "cam_airlock.jpg";
-    case "spine":
-      return gptHere ? "cam_spine_gpt.jpg" : "cam_spine.jpg";
-    case "cell_gpt":
-      return gptHere ? "cam_cell_gpt.jpg" : "cam_cell_gpt_empty.jpg";
-    default:
-      return `cam_${node}.jpg`;
-  }
+/** Maps any camera node to the FNAF-style pose zone rendered by agent sprites. */
+export function cameraZone(node: Exclude<NodeId, "office">): CameraZone {
+  if (node === "airlock") return "airlock";
+  if (node === "spine") return "spine";
+  return "cell";
 }
 
-export const ALL_FEED_IMAGES = [
-  "cam_airlock.jpg",
-  "cam_airlock_gpt.jpg",
-  "cam_spine.jpg",
-  "cam_spine_gpt.jpg",
-  "cam_cell_gpt.jpg",
-  "cam_cell_gpt_empty.jpg",
-  "cam_cell_gemini.jpg",
-  "cam_cell_claude.jpg",
-  "cam_cell_grok.jpg",
-  "cam_cell_muse.jpg",
-  "cam_cell_nemotron.jpg",
-  "cam_cell_inkling.jpg",
-];
+/** Deterministic list of agents currently occupying a camera node. */
+export function agentsAtNode(node: NodeId, locations: Record<AgentId, NodeId>): AgentId[] {
+  return ROSTER.filter((agent) => locations[agent] === node);
+}

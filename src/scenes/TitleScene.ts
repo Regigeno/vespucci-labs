@@ -1,11 +1,16 @@
 import { STAGE_H, STAGE_W } from "../constants";
 import type { Game, Scene } from "../game";
 import { RainLayer } from "../fx/Rain";
-import { asset, el, img } from "../ui/dom";
+import { drawFacilityExterior } from "../gfx/rooms/exteriorScenes";
+import { el } from "../ui/dom";
+
+const BG_W = 1280;
+const BG_H = 720;
 
 export class TitleScene implements Scene {
   readonly root: HTMLElement;
-  private readonly bg: HTMLImageElement;
+  private readonly bg: HTMLCanvasElement;
+  private readonly bgCtx: CanvasRenderingContext2D;
   private readonly logo: HTMLElement;
   private readonly rain: RainLayer;
   private readonly panel: HTMLElement;
@@ -16,7 +21,12 @@ export class TitleScene implements Scene {
   private leaving = false;
 
   constructor(private readonly game: Game) {
-    this.bg = img(asset("title_bg.jpg"), "title-bg");
+    this.bg = el("canvas", "title-bg") as HTMLCanvasElement;
+    this.bg.width = BG_W;
+    this.bg.height = BG_H;
+    this.bgCtx = this.bg.getContext("2d")!;
+    drawFacilityExterior(this.bgCtx, BG_W, BG_H, 0, 0);
+
     this.rain = new RainLayer({ width: STAGE_W, height: STAGE_H, density: 520, wind: 0.12, lens: false, horizon: 0.62 });
 
     const play = this.button("Begin Shift", "primary", () => this.play());
@@ -73,6 +83,8 @@ export class TitleScene implements Scene {
     const dy = this.eased.y - 0.5;
     this.bg.style.transform = `scale(1.12) translate(${-dx * 30}px, ${-dy * 18}px)`;
     this.logo.style.transform = `perspective(1200px) rotateY(${dx * 7}deg) rotateX(${-dy * 5}deg) translate(${dx * 12}px, ${dy * 8}px)`;
+
+    drawFacilityExterior(this.bgCtx, BG_W, BG_H, this.time, 0);
 
     this.thunderIn -= dt;
     if (this.thunderIn <= 0) {

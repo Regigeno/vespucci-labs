@@ -1,10 +1,14 @@
 import { STAGE_H, STAGE_W } from "../constants";
 import type { Game, Scene } from "../game";
 import { RainLayer } from "../fx/Rain";
+import { drawCutsceneApproach, drawCutsceneDoor } from "../gfx/rooms/exteriorScenes";
 import type { VoiceHandle } from "../audio/AudioEngine";
 import { CUTSCENE_TIMING as T, SASHA_CALL } from "../script/cutscene";
 import { SPEAKER_NAMES, lineDuration } from "../script/dialogue";
-import { asset, el, img } from "../ui/dom";
+import { el } from "../ui/dom";
+
+const SHOT_W = 1280;
+const SHOT_H = 720;
 
 const smooth = (a: number, b: number, t: number): number => {
   const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
@@ -16,6 +20,10 @@ export class CutsceneScene implements Scene {
   private readonly camera: HTMLElement;
   private readonly shotA: HTMLElement;
   private readonly shotB: HTMLElement;
+  private readonly canvasA: HTMLCanvasElement;
+  private readonly ctxA: CanvasRenderingContext2D;
+  private readonly canvasB: HTMLCanvasElement;
+  private readonly ctxB: CanvasRenderingContext2D;
   private readonly reader: HTMLElement;
   private readonly rain: RainLayer;
   private readonly subtitle: HTMLElement;
@@ -38,8 +46,20 @@ export class CutsceneScene implements Scene {
   private finished = false;
 
   constructor(private readonly game: Game) {
-    this.shotA = el("div", "cs-shot", [img(asset("cutscene_approach.jpg"))]);
-    this.shotB = el("div", "cs-shot", [img(asset("cutscene_door.jpg"))]);
+    this.canvasA = el("canvas", "cs-canvas") as HTMLCanvasElement;
+    this.canvasA.width = SHOT_W;
+    this.canvasA.height = SHOT_H;
+    this.ctxA = this.canvasA.getContext("2d")!;
+    drawCutsceneApproach(this.ctxA, SHOT_W, SHOT_H, 0);
+
+    this.canvasB = el("canvas", "cs-canvas") as HTMLCanvasElement;
+    this.canvasB.width = SHOT_W;
+    this.canvasB.height = SHOT_H;
+    this.ctxB = this.canvasB.getContext("2d")!;
+    drawCutsceneDoor(this.ctxB, SHOT_W, SHOT_H, 0);
+
+    this.shotA = el("div", "cs-shot", [this.canvasA]);
+    this.shotB = el("div", "cs-shot", [this.canvasB]);
     this.reader = el("div", "cs-reader");
     this.shotB.append(this.reader);
     this.shotB.style.opacity = "0";
@@ -106,6 +126,9 @@ export class CutsceneScene implements Scene {
     this.updateCamera(dt, t);
     this.updateDialogue(t);
     this.updateEvents(t);
+
+    if (t <= T.shotSwapEnd + 0.5) drawCutsceneApproach(this.ctxA, SHOT_W, SHOT_H, t);
+    if (t >= T.shotSwapStart - 0.5) drawCutsceneDoor(this.ctxB, SHOT_W, SHOT_H, t);
 
     this.rain.intensity = 1 - smooth(T.fadeOut, T.titleCard, t) * 0.6;
     this.rain.update(dt);

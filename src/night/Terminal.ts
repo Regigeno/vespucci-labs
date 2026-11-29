@@ -1,8 +1,9 @@
+import { getSealTextureDataUrl } from "../gfx/rooms/sealTexture";
 import { clockLabel } from "../sim/night";
 import type { AgentId, LogEntry, NodeId } from "../sim/types";
-import { asset, el } from "../ui/dom";
+import { el } from "../ui/dom";
 import { CameraFeed } from "./CameraFeed";
-import { CAMERAS, cameraFor, feedImage } from "./cameras";
+import { CAMERAS, agentsAtNode, cameraFor } from "./cameras";
 
 export type TerminalPage = "cameras" | "seal" | "comms" | "log";
 export const PAGES: TerminalPage[] = ["cameras", "seal", "comms", "log"];
@@ -51,7 +52,8 @@ export class Terminal {
   private readonly flagged = new Set<NodeId>();
   private readonly clockEl: HTMLElement;
   private readonly lockBanner: HTMLElement;
-  private lastFeedSrc = "";
+  private lastFeedKey = "";
+  private poseRoll = 1;
 
   // seal page
   private readonly sealDoorPanel: HTMLElement;
@@ -107,7 +109,8 @@ export class Terminal {
     this.pages.set("cameras", el("section", "term-page page-cameras", [this.feed.root, map]));
 
     // ---- seal
-    this.sealDoorPanel = el("div", "seal-door-panel", [], { style: `background-image:url(${asset("seal_texture.jpg")})` });
+    const sealUrl = getSealTextureDataUrl();
+    this.sealDoorPanel = el("div", "seal-door-panel", [], sealUrl ? { style: `background-image:url(${sealUrl})` } : {});
     this.sealStatus = el("div", "seal-status");
     this.sealDetail = el("div", "seal-detail");
     this.heatFill = el("div", "heat-fill");
@@ -216,6 +219,10 @@ export class Terminal {
   setOpen(open: boolean): void {
     this.isOpen = open;
     this.root.classList.toggle("open", open);
+    if (open) {
+      this.poseRoll += 1;
+      this.lastFeedKey = "";
+    }
   }
 
   setPage(page: TerminalPage): void {
@@ -232,6 +239,7 @@ export class Terminal {
 
   /** A camera saw movement: static on that feed now, and a marker until it's checked. */
   flagMovement(nodes: NodeId[]): void {
+    this.poseRoll += 1;
     for (const n of nodes) {
       if (n === "office") continue;
       if (this.isOpen && this.page === "cameras" && n === this.camera) this.feed.disturb(1.4);
@@ -277,13 +285,17 @@ export class Terminal {
     if (this.page === "cameras") {
       const cam = cameraFor(this.camera);
       if (cam) {
-        const src = feedImage(this.camera, v.locations);
-        const changed = src !== this.lastFeedSrc;
-        this.feed.show(cam, src, false);
-        if (changed && this.lastFeedSrc) this.feed.disturb(0.9);
-        this.lastFeedSrc = src;
+        const present = agentsAtNode(this.camera, v.locations);
+        const key = `${this.camera}:${present.join(",")}`;
+        const changed = key !== this.lastFeedKey;
+        const hadKey = this.lastFeedKey !== "";
+        if (changed) this.poseRoll += 1;
+        this.feed.show(cam, present, this.poseRoll, false);
+        if (changed && hadKey) this.feed.disturb(0.9);
+        this.lastFeedKey = key;
       }
-      this.feed.update(dt, v.elapsed, v.secondsPerHour);
+      const tension = v.contact ? 0.85 : v.locations.gpt === "airlock" ? 1 : v.locations.gpt === "spine" ? 0.55 : 0.15;
+      this.feed.update(dt, v.elapsed, v.secondsPerHour, tension);
     }
 
     if (this.page === "seal") this.renderSeal(v);
@@ -291,9 +303,10 @@ export class Terminal {
     if (this.page === "log" && v.log.length !== this.logCount) this.renderLog(v);
   }
 
-  /** Camera cut: brief static. */
+  /** Camera cut: brief static and fresh pose-variant roll. */
   cut(): void {
-    this.lastFeedSrc = "";
+    this.poseRoll += 1;
+    this.lastFeedKey = "";
     this.feed.disturb(0.28);
   }
 
@@ -348,6 +361,6 @@ export class Terminal {
 
   private applyPage(): void {
     for (const [page, node] of this.pages) node.classList.toggle("active", page === this.page);
-    this.lastFeedSrc = "";
+    this.lastFeedKey = "";
   }
 }

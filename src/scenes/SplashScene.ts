@@ -1,5 +1,5 @@
 import type { Game, Scene } from "../game";
-import { el, preload } from "../ui/dom";
+import { el } from "../ui/dom";
 
 export class SplashScene implements Scene {
   readonly root: HTMLElement;
@@ -7,7 +7,7 @@ export class SplashScene implements Scene {
   private readonly prompt: HTMLElement;
 
   constructor(private readonly game: Game) {
-    this.prompt = el("div", "splash-prompt", ["Loading…"]);
+    this.prompt = el("div", "splash-prompt", ["Click anywhere to begin"]);
     this.root = el("div", "scene splash", [
       el("div", "splash-mark", ["VESPUCCI LABS"]),
       el("div", "splash-note", ["Headphones recommended. This demo contains flashing lights and a jumpscare."]),
@@ -19,11 +19,8 @@ export class SplashScene implements Scene {
 
   enter(): void {
     window.addEventListener("keydown", this.onKey);
-    void preload(["title_bg.jpg", "cutscene_approach.jpg", "cutscene_door.jpg"]).then(() => {
-      this.ready = true;
-      this.prompt.textContent = "Click anywhere to begin";
-      this.prompt.classList.add("ready");
-    });
+    this.ready = true;
+    this.prompt.classList.add("ready");
   }
 
   update(): void {}
