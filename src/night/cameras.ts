@@ -7,6 +7,8 @@ export interface CameraDef {
   label: string;
   /** Map placement inside the 380×488 schematic. */
   map: { x: number; y: number; w: number; h: number };
+  /** If true, the camera feed is permanently offline and renders a NO SIGNAL static screen. */
+  noSignal?: boolean;
 }
 
 export const CAMERAS: CameraDef[] = [
@@ -19,6 +21,7 @@ export const CAMERAS: CameraDef[] = [
   { node: "cell_muse", code: "07", label: "Muse", map: { x: 232, y: 34, w: 124, h: 72 } },
   { node: "cell_nemotron", code: "08", label: "Nemotron", map: { x: 232, y: 120, w: 124, h: 72 } },
   { node: "cell_inkling", code: "09", label: "Inkling", map: { x: 232, y: 206, w: 124, h: 72 } },
+  { node: "cell_mercury", code: "10", label: "Mercury", map: { x: 232, y: 292, w: 124, h: 72 }, noSignal: true },
 ];
 
 export function cameraFor(node: NodeId): CameraDef | undefined {

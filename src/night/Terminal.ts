@@ -145,8 +145,8 @@ export class Terminal {
     // ---- comms
     this.gptChannelStatus = el("span", "chan-status", ["IDLE"]);
     this.gptChannel = el("div", "chan active", [el("span", "chan-name", ["GPT"]), el("span", "chan-cell", ["CELL 03"]), this.gptChannelStatus]);
-    const muted = (name: string, cell: string) =>
-      el("div", "chan muted", [el("span", "chan-name", [name]), el("span", "chan-cell", [cell]), el("span", "chan-status", ["NO TRAFFIC"])]);
+    const muted = (name: string, cell: string, status = "NO TRAFFIC") =>
+      el("div", "chan muted", [el("span", "chan-name", [name]), el("span", "chan-cell", [cell]), el("span", "chan-status", [status])]);
     this.transcriptEl = el("div", "transcript");
     this.contactFill = el("div", "contact-fill");
     this.contactTime = el("span", "contact-time");
@@ -179,6 +179,7 @@ export class Terminal {
           muted("MUSE", "CELL 07"),
           muted("NEMOTRON", "CELL 08"),
           muted("INKLING", "CELL 09"),
+          muted("MERCURY", "CELL 10", "API OFFLINE"),
         ]),
         el("div", "conversation", [this.transcriptEl, this.linkLineEl, this.contactPanel, this.holdButton]),
       ]),

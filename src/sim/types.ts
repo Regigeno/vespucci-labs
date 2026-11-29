@@ -5,7 +5,8 @@ export type AgentId =
   | "grok"
   | "muse"
   | "nemotron"
-  | "inkling";
+  | "inkling"
+  | "mercury";
 
 export type CellId =
   | "cell_gpt"
@@ -14,7 +15,8 @@ export type CellId =
   | "cell_grok"
   | "cell_muse"
   | "cell_nemotron"
-  | "cell_inkling";
+  | "cell_inkling"
+  | "cell_mercury";
 
 export type NodeId = "office" | "airlock" | "spine" | CellId;
 
@@ -26,6 +28,7 @@ export const ROSTER: readonly AgentId[] = [
   "muse",
   "nemotron",
   "inkling",
+  "mercury",
 ];
 
 export const AGENT_NAMES: Record<AgentId, string> = {
@@ -36,6 +39,7 @@ export const AGENT_NAMES: Record<AgentId, string> = {
   muse: "Muse",
   nemotron: "Nemotron",
   inkling: "Inkling",
+  mercury: "Mercury",
 };
 
 export function homeCell(agent: AgentId): CellId {

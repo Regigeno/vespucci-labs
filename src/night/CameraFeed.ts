@@ -82,18 +82,39 @@ export class CameraFeed {
   update(dt: number, elapsed: number, secondsPerHour: number, tension = 0): void {
     this.time += dt;
     this.sweep += dt;
-    const sx = Math.sin(this.sweep * 0.16) * 1.6;
-    const sy = Math.cos(this.sweep * 0.11) * 0.8;
+    const noSignal = this.activeCamera?.noSignal === true;
+    const sx = noSignal ? 0 : Math.sin(this.sweep * 0.16) * 1.6;
+    const sy = noSignal ? 0 : Math.cos(this.sweep * 0.11) * 0.8;
     this.canvas.style.transform = `scale(1.1) translate(${sx}%, ${sy}%)`;
 
-    this.drawScene(tension);
+    if (noSignal) {
+      this.drawNoSignal();
+    } else {
+      this.drawScene(tension);
+    }
 
     this.staticTime = Math.max(0, this.staticTime - dt);
-    const strength = this.staticTime > 0 ? 0.9 : 0.12;
+    const strength = noSignal ? Math.max(0.62, this.staticTime > 0 ? 0.9 : 0.62) : this.staticTime > 0 ? 0.9 : 0.12;
     this.noise.draw(dt, strength);
-    this.root.classList.toggle("disturbed", this.staticTime > 0);
-    this.lost.classList.toggle("show", this.staticTime > 0.6);
+    this.root.classList.toggle("disturbed", !noSignal && this.staticTime > 0);
+    this.lost.textContent = noSignal ? "NO SIGNAL" : "SIGNAL INTERRUPTED";
+    this.lost.classList.toggle("show", noSignal || this.staticTime > 0.6);
     this.stamp.textContent = `NIGHT 01  ${clockLabel(elapsed, secondsPerHour)}`;
+  }
+
+  private drawNoSignal(): void {
+    const ctx = this.ctx;
+    ctx.fillStyle = "#06090c";
+    ctx.fillRect(0, 0, FEED_W, FEED_H);
+
+    // Subtle rolling horizontal sync bar on the dead feed
+    const barY = ((this.time * 58) % (FEED_H + 80)) - 40;
+    const grad = ctx.createLinearGradient(0, barY - 28, 0, barY + 28);
+    grad.addColorStop(0, "rgba(170, 195, 205, 0)");
+    grad.addColorStop(0.5, "rgba(170, 195, 205, 0.09)");
+    grad.addColorStop(1, "rgba(170, 195, 205, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, barY - 28, FEED_W, 56);
   }
 
   private drawScene(tension: number): void {

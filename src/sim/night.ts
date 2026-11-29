@@ -25,6 +25,7 @@ const NODE_LABELS: Record<NodeId, string> = {
   cell_muse: "Cell Muse",
   cell_nemotron: "Cell Nemotron",
   cell_inkling: "Cell Inkling",
+  cell_mercury: "Cell Mercury",
 };
 
 export function nodeLabel(node: NodeId): string {
@@ -81,7 +82,7 @@ export class NightSim {
         contactsMissed: 0,
       },
       breachedBy: null,
-      log: [{ at: 0, text: "Night 1 begins. All seven agents contained." }],
+      log: [{ at: 0, text: "Night 1 begins. All eight agents contained." }],
     };
   }
 

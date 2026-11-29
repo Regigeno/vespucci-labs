@@ -7,6 +7,7 @@ import { grokSprite } from "./agents/grok";
 import { museSprite } from "./agents/muse";
 import { nemotronSprite } from "./agents/nemotron";
 import { inklingSprite } from "./agents/inkling";
+import { mercurySprite } from "./agents/mercury";
 
 export const AGENT_SPRITES: Record<AgentId, AgentSprite> = {
   gpt: gptSprite,
@@ -16,6 +17,7 @@ export const AGENT_SPRITES: Record<AgentId, AgentSprite> = {
   muse: museSprite,
   nemotron: nemotronSprite,
   inkling: inklingSprite,
+  mercury: mercurySprite,
 };
 
 export function getAgentSprite(agent: AgentId): AgentSprite {

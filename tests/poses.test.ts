@@ -91,7 +91,9 @@ describe("animatronic multi-camera sprite library", () => {
     }
   });
 
-  it("maps every camera node to its expected FNAF pose zone", () => {
+  it("maps every camera node to its expected FNAF pose zone and marks CAM 10 Mercury as NO SIGNAL", () => {
+    expect(ROSTER).toHaveLength(8);
+    expect(CAMERAS).toHaveLength(10);
     for (const cam of CAMERAS) {
       const zone = cameraZone(cam.node);
       expect(ALL_CAMERA_ZONES).toContain(zone);
@@ -99,6 +101,8 @@ describe("animatronic multi-camera sprite library", () => {
       else if (cam.node === "spine") expect(zone).toBe("spine");
       else expect(zone).toBe("cell");
     }
+    const mercuryCam = CAMERAS.find((c) => c.node === "cell_mercury");
+    expect(mercuryCam).toMatchObject({ code: "10", label: "Mercury", noSignal: true });
   });
 
   it("reports present agents per node and fans out anchors when multiple agents share a room", () => {

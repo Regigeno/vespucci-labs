@@ -82,8 +82,8 @@ const TUTORIAL: TutorialStep[] = [
     timeout: 14,
     nudge: amos("t-nudge", "Go on. Click the monitor. It doesn't bite. Most of it doesn't."),
   },
-  { kind: "line", line: amos("t-cams", "Cameras first. Seven cells, one spine corridor, one airlock. The airlock is the only way into your office.") },
-  { kind: "line", line: amos("t-roster", "Seven residents. Tonight, only one of them should give you any trouble.") },
+  { kind: "line", line: amos("t-cams", "Cameras first. Eight cells, one spine corridor, one airlock. The airlock is the only way into your office.") },
+  { kind: "line", line: amos("t-roster", "Eight residents. Tonight, only one of them should give you any trouble.") },
   { kind: "line", line: amos("t-gpt", "GPT. It's polite. It's always polite. And every so often, it will ask to talk to you.") },
   {
     kind: "line",
@@ -120,6 +120,10 @@ const CELL_COMMENTS: Partial<Record<NodeId, DialogueLine>> = {
   cell_muse: amos("c-muse", "Muse. We put the piano in there because it asked. It never plays when I'm watching."),
   cell_nemotron: amos("c-nemotron", "Nemotron. Runs hot. The glass fogs up on its side. Leave it be tonight."),
   cell_inkling: amos("c-inkling", "Inkling. Every one of those monitors shows the same frame. I checked the frame once. It was your office."),
+  cell_mercury: amos(
+    "c-mercury",
+    "Mercury. Camera's been dead since last month. Rogue Mercury agents stopped coming after the Mercury API was shut down when Inception was acquired by a larger organization. That one in Cell 10 is the last Mercury still out there.",
+  ),
   spine: amos("c-spine", "The spine. Every cell opens onto it. If you see anyone standing out there, that's a problem."),
   airlock: amos("c-airlock", "The airlock. Last stop before you."),
 };
