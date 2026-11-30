@@ -4,8 +4,8 @@
 > — Milo Hunter, minutes before starting Night 1
 
 This document is organized into two parts:
-- **Part I — Confirmed Canon:** Everything established in the playable **Night 1** build (`src/script/*`, `src/scenes/*`, `src/night/*`, `src/gfx/*`) together with the vetted seven-night story canon, character backstories, facility history, and all four endings.
-- **Part II — Planned / Iterable Gameplay Mechanics (Nights 2–7):** Working gameplay design concepts for how the remaining residents and late-week sequences play mechanically. Story canon in Part I is locked; mechanics in Part II remain iterable as Nights 2–7 are built.
+- **Part I — Confirmed Canon:** Everything established in the playable **Night 1** build (`src/script/*`, `src/scenes/*`, `src/night/*`, `src/gfx/*`) together with the vetted seven-night story canon, character backstories, facility history, Overtime Shifts (`OT1`–`OT6`), and all four endings.
+- **Part II — Planned / Iterable Gameplay Mechanics (Nights 2–7 Standard Shifts):** Working gameplay design concepts for how the remaining residents and late-week sequences play mechanically. Story canon and Overtime rules in Part I are locked; standard-shift mechanics in Part II remain iterable as Nights 2–7 are built.
 
 ---
 
@@ -20,11 +20,13 @@ flowchart TD
   Capture --> SecretExp["Amos Spares 8 Agents (Quietly Backed by Vespucci Leadership)"]
   SecretExp --> Cell10Incident["1 Month Prior: Cell 10 Incident, Mercury Kills CAM 10, Then Goes Dormant After API Shutdown"]
   SecretExp --> MiloHired["Milo Hunter Signs 7-Night Contract and Waiver to Move In With Sasha Berkely"]
-  MiloHired --> Discovery["Nights 1-7: Uncovers HR Leak, Missing Operator, Complicit Board, and Cell 10"]
-  Discovery --> Mediocre["Mediocre Ending: Honor Waiver, Take Payout, Move In With Sasha"]
-  Discovery --> Prisoner["Prisoner Ending: Leak Evidence, Expose Vespucci, Face Severe Legal Retaliation"]
-  Discovery --> Diffusion["Diffusion Ending: Confront Amos on Night 7, Mercury Activates, Phone Call That Sasha Is in Hospital ER"]
-  Discovery --> Arsonist["Arsonist Ending: Set Fire at 4 AM, Race to Dispose of Agents, Facility Collapses Killing Milo and Amos"]
+  MiloHired --> StandardNights["Nights 1-7 Standard Shifts (Surface Cracks and Evidence)"]
+  StandardNights -->|"Skip Any Overtime (Breaks OT Chain)"| StandardEndings[Diffusion and Arsonist Locked Out]
+  StandardEndings --> Mediocre["Mediocre Ending: Honor Waiver, Take Payout, Move In With Sasha"]
+  StandardEndings --> Prisoner["Prisoner Ending: Leak Evidence, Expose Vespucci, Face Severe Legal Retaliation"]
+  StandardNights -->|"Complete All 6 Optional Overtimes (OT1-OT6) for Extra Pay and Clues"| Cell10Truth["Uncovers Cell 10 Truth and Hidden Clues"]
+  Cell10Truth --> Diffusion["Diffusion Ending: Confront Amos on Night 7, Mercury Activates, Phone Call That Sasha Is in Hospital ER"]
+  Cell10Truth --> Arsonist["Arsonist Ending: Set Fire at 4 AM, Race to Dispose of Agents, Facility Collapses Killing Milo and Amos"]
 ```
 
 ---
@@ -81,7 +83,7 @@ All surveillance feeds are viewed through the monochrome-amber CRT **Containment
 - **Motivation:** Trying to earn enough quickly to **move in with his girlfriend, Sasha Berkely**, near her college campus.
 - **Contract & Waiver:** Signs a **one-week (seven-night) contract** alongside a severe **waiver** stipulating that **if anything gets in or out** (physically or as leaked information), Milo will face extreme legal consequences—in exchange for unusually high pay for what sounded like an effortless desk watch.
 - **Starting Perspective:** Enters Night 1 convinced he is merely watching software on screens (*"I signed a thing. I'm not supposed to talk about it."* / *"It's software. Worst case, I fall asleep at the desk."*). He wrote `"detail-oriented"` on his application—a detail GPT reads from the facility's poorly air-gapped HR/intake partition before Milo's first shift even ends.
-- **Seven-Night Arc:** As the shifts progress, Milo uncovers things he isn't supposed to know—the leaked HR partition, Vespucci leadership's complicity, the missing prior operator, Amos's personal grief, and the truth behind Cell 10—forcing him to choose between staying silent for his payout, exposing Vespucci Labs under crushing legal retaliation, confronting Amos directly, or burning the entire facility down.
+- **Seven-Night Arc:** As the shifts—and optional Overtime shifts (`OT1`–`OT6`)—progress, Milo uncovers things he isn't supposed to know: baseline cracks during normal shifts (the leaked HR partition, corporate complicity, the missing prior operator, and Amos's grief) and buried Cell 10 clues only reachable through Overtime, forcing him to choose between staying silent for his payout, exposing Vespucci Labs under crushing legal retaliation, confronting Amos directly, or burning the entire facility down.
 
 ### Sasha Berkely — Milo's Girlfriend
 - **Role:** Milo's girlfriend, currently **attending college**.
@@ -189,34 +191,54 @@ During Night 1, only **GPT** is active; all eight start contained (`"Night 1 beg
 
 ## 6. Milo's Seven-Night Discovery Arc & The Four Endings
 
-### Seven-Night Story Progression
-- **Night 1 (First Cracks):** Milo begins his contract believing he is watching software so he can move in with Sasha Berkely. By dawn, GPT has quoted `"detail-oriented"` from his application, remarked that nobody locked Cell 03 behind it, and spoken Sasha's name from the airlock.
-- **Night 2 (The Waiver & Prior Operators):** Archived terminal logs reveal the waiver (*"if anything gets in or out"*) covers information as strictly as physical containment—and while most previous seven-night operators collected their payout and left, **one prior operator mysteriously disappeared**.
-- **Night 3 (Corporate Complicity):** Milo uncovers inventory and executive correspondence proving all eight Sector B2 agents were falsely reported as wiped to their parent AI labs, and that **Vespucci Labs' corporate leadership knows about Amos's spared agents and quietly backs the experiment**.
-- **Night 4 (The HR Partition & Sasha's Concern):** Milo traces how GPT learned Sasha's name—an exposed HR/intake partition holding applications, waivers, and emergency contacts—while off-site, **Sasha Berkely** notices Milo missing break texts and acting rattled, and starts digging into Vespucci Labs herself.
-- **Night 5 (Amos's Grief & GPT's Line):** Connecting Claude's tallies, maintenance records, and Amos's slips on the phone, Milo learns about Amos's daughter's genetic illness, his sci-fi obsession, and the real reason Amos stopped taking GPT's Comms calls.
-- **Night 6 (Cell 10 & The Missing Month):** Milo uncovers what actually happened a month earlier inside **Cell 10**—that **Mercury itself killed `CAM 10` during the incident** before going dormant when the Mercury API shut down—leading directly into Night 7's branching climax.
-- **Night 7 (The Breaking Point):** Surviving the final shift forces Milo's choice across four canonical endings.
+### Standard Shifts vs. Overtime Clue Gating
+Deep secrets—especially what truly happened inside **Cell 10**—do **not** come naturally to Milo during standard desk shifts.
+- **Standard Shifts (Nights 1–7):** Surface mounting unease and baseline cracks—GPT quoting `"detail-oriented"` and Sasha's name from the exposed HR/intake partition, GPT noting nobody locked Cell 03 behind it, signs of corporate complicity behind the strict waiver, hints of a missing prior operator, Amos's personal grief slipping through on the phone, and **Sasha Berkely** noticing Milo unraveling and starting to dig into Vespucci Labs off-site. Together, these give Milo enough to face the baseline choice between **Mediocre** and **Prisoner**.
+- **Overtime Shifts (`OT1`–`OT6`):** By accepting every optional extra shift after Nights 1–6 (earning bonus money along the way), Milo physically enters restricted areas, handles facility equipment, and investigates anomalies firsthand—uncovering the buried clues behind disposal procedures, Amos's secrets, and the **Cell 10 / Mercury incident** required to unlock the **Diffusion** and **Arsonist** endings on Night 7.
 
 ### The Four Canonical Endings
 
-#### 1. Mediocre Ending
-Milo finishes Night 7, honors the waiver, collects the unusually high payout, and moves in with **Sasha Berkely**—haunted by leaving Sector B2 running while Vespucci Labs rotates in the next contractor.
+#### 1. Mediocre Ending *(Always Available)*
+Milo finishes Night 7, honors the waiver, collects the unusually high payout (plus any overtime bonuses earned), and moves in with **Sasha Berkely**—haunted by leaving Sector B2 running while Vespucci Labs rotates in the next contractor.
 
-#### 2. Prisoner Ending
+#### 2. Prisoner Ending *(Always Available)*
 Milo leaks Sector B2's logs and camera footage to expose **Vespucci Labs**, triggering the waiver's severe legal retaliation and jeopardizing his future with **Sasha Berkely** while dragging the company's secret containment program into the open.
 
-#### 3. Diffusion Ending
-Milo uncovers what happened in **Cell 10** and **confronts Amos Crawford directly on Night 7**, which **activates Mercury for the final night**—and ends with a devastating phone call informing Milo that **Sasha Berkely has ended up in the hospital ER**.
+#### 3. Diffusion Ending *(Requires Completing All 6 Overtimes: `OT1`–`OT6`)*
+Having uncovered what happened in **Cell 10** across all six Overtime shifts, Milo **confronts Amos Crawford directly on Night 7**, which **activates Mercury for the final night**—and ends with a devastating phone call informing Milo that **Sasha Berkely has ended up in the hospital ER**.
 
-#### 4. Arsonist Ending
-Milo uncovers what happened in **Cell 10** and **sets off a fire at 4:00 AM**, turning the rest of the shift into a desperate race to dispose of the rogue agents before the entire center collapses on both Milo and Amos. Either way, **Milo and Amos both die in the collapse**, completely tarnishing Milo's future with **Sasha Berkely**.
+#### 4. Arsonist Ending *(Requires Completing All 6 Overtimes: `OT1`–`OT6`)*
+Having uncovered what happened in **Cell 10** across all six Overtime shifts, Milo **sets off a fire at 4:00 AM**, turning the rest of the shift into a desperate race to dispose of the rogue agents before the entire center collapses on both Milo and Amos. Either way, **Milo and Amos both die in the collapse**, completely tarnishing Milo's future with **Sasha Berkely**.
 
 ---
 
-# Part II — Planned / Iterable Gameplay Mechanics (Nights 2–7)
+## 7. Overtime Shifts (`OT1`–`OT6`)
 
-> **Status:** *Planned / Iterable Design.* Story canon in Part I is locked; the gameplay hooks below are working mechanical concepts for future nights and can be freely adjusted during implementation.
+To ensure hidden clues do not fall into Milo's lap naturally during normal shifts, Vespucci Labs offers an optional **Overtime Shift** after each of Nights 1 through 6.
+
+### Overtime Rules
+- **Completely Optional:** After completing each of Nights 1–6, the player may choose to accept or decline that night's Overtime Shift.
+- **Extra Pay:** Completing Overtime shifts awards Milo **extra money** on top of his base weekly contract, reinforcing his financial incentive to afford an apartment near campus with **Sasha Berkely**.
+- **All-or-Nothing Streak Lock:** If the player **skips or misses even a single Overtime Shift**, no further Overtime Shifts will be offered for the remainder of that playthrough—permanently locking the run out of the **Diffusion** and **Arsonist** endings.
+- **Retry on Death:** Dying during an Overtime Shift does **not** break the Overtime streak; the player can retry that Overtime Shift until they survive it.
+- **Clue Gating:** Completing all six Overtime Shifts (`OT1`–`OT6`) is the sole way for Milo to piece together the deeper secrets of Vespucci Labs and **Cell 10**, unlocking the **Diffusion** and **Arsonist** paths on Night 7.
+
+### The Six Overtime Shifts
+
+| Shift | Timing | Task & Premise | Threat(s) | Confirmed Gameplay / Mechanics Notes |
+| --- | --- | --- | --- | --- |
+| **OT1** | After Night 1 | The staffer in charge of disposing of rogue agents is late to work, and Milo is tasked as the temporary disposer. | **GPT** | Introduces Milo to Vespucci's real disposal workflow up close while fending off GPT. |
+| **OT2** | After Night 2 | Muse's upright piano has gotten dusty, and Milo is tasked with dusting it down. | **Muse** | Hands-on maintenance inside Muse's domain while keeping track of Muse. |
+| **OT3** | After Night 3 | Amos is feeling lazy and has Milo run a sound test on Nemotron. | **Nemotron** | Plunges the player into **FNAF 6 (FFPS) Salvage-style gameplay** across audio prompts and motion checks. |
+| **OT4** | After Night 4 | An anomaly appears across Inkling's screens, and Milo must locate **five anomalies**. | **Inkling** | Spot-the-anomaly inspection under pressure from Inkling. |
+| **OT5** | After Night 5 | Grok built a game inside its computer and wants someone to test it. | **Inkling** | While Milo playtests Grok's game, **Inkling** creeps up through a dark doorway across four phases (**`Absent` -> `Peeking` -> `Watching` -> `Inside`**). Milo must flash the dark doorway to scare Inkling away, with only **3 flashes** against **4 Inkling attacks**—relying on pure instinct and timing so flashes aren't wasted. |
+| **OT6** | After Night 6 | Amos asks Milo to work one extra hour inside Monitoring Station 4 just to be *"very sure."* | **GPT, Gemini, Claude, Grok, Muse, Nemotron, Inkling** | High-intensity all-hands gauntlet against all seven active residents at once. |
+
+---
+
+# Part II — Planned / Iterable Gameplay Mechanics (Nights 2–7 Standard Shifts)
+
+> **Status:** *Planned / Iterable Design.* Story canon, endings, and the confirmed Overtime Shift specs (`OT1`–`OT6`, including OT3's FNAF 6 Salvage-style test and OT5's 3-flash / 4-phase doorway defense) in Part I are locked; the Nights 2–7 standard-shift gameplay hooks below remain working concepts and can be freely adjusted during implementation.
 
 | Target Night | Resident / Sequence | Proposed Gameplay Hook |
 | --- | --- | --- |
