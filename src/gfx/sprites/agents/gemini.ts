@@ -21,6 +21,7 @@ function drawTwinHeads(
   time: number,
   spread = 11,
   alt = false,
+  lit = true,
 ): void {
   const pulseL = 0.65 + 0.35 * Math.sin(time * 2.6);
   const pulseR = 0.65 + 0.35 * Math.sin(time * 2.6 + (alt ? Math.PI : 0.5));
@@ -60,17 +61,25 @@ function drawTwinHeads(
     ctx.fill();
     ctx.stroke();
 
-    // Glowing cyan horizontal visor slit
-    ctx.save();
-    ctx.shadowColor = PALETTE.geminiCyan;
-    ctx.shadowBlur = 10 * h.pulse * scale;
-    ctx.strokeStyle = `rgba(140, 236, 255, ${clamp(0.55 + h.pulse * 0.45, 0, 1)})`;
-    ctx.lineWidth = 2.6 * scale;
-    ctx.beginPath();
-    ctx.moveTo(-10 * scale, 2 * scale + h.side * 1.5 * scale);
-    ctx.quadraticCurveTo(0, 4.5 * scale, 10 * scale, 2 * scale - h.side * 1.5 * scale);
-    ctx.stroke();
-    ctx.restore();
+    if (lit) {
+      ctx.save();
+      ctx.shadowColor = PALETTE.geminiCyan;
+      ctx.shadowBlur = 14 * h.pulse * scale;
+      ctx.strokeStyle = `rgba(140, 236, 255, ${clamp(0.7 + h.pulse * 0.3, 0, 1)})`;
+      ctx.lineWidth = 3.2 * scale;
+      ctx.beginPath();
+      ctx.moveTo(-10 * scale, 2 * scale + h.side * 1.5 * scale);
+      ctx.quadraticCurveTo(0, 4.5 * scale, 10 * scale, 2 * scale - h.side * 1.5 * scale);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.strokeStyle = "rgba(40, 48, 54, 0.9)";
+      ctx.lineWidth = 2.2 * scale;
+      ctx.beginPath();
+      ctx.moveTo(-10 * scale, 2 * scale);
+      ctx.lineTo(10 * scale, 2 * scale);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
@@ -136,7 +145,7 @@ function drawCellPose(ctx: CanvasRenderingContext2D, state: SpriteState): void {
   const hipY = -98 + breath * 0.7;
 
   drawContactShadow(ctx, 0, 2, 38, 10, 0.48);
-  drawGlow(ctx, 0, -110, 95, "rgba(110, 210, 255, 0.08)");
+  if (!state.unlit) drawGlow(ctx, 0, -110, 95, "rgba(110, 210, 255, 0.16)");
 
   // Sleek articulated legs
   drawLimb(ctx, -13, hipY, -11, -46, 13.5, PALETTE.geminiChrome, PALETTE.geminiDeep);
@@ -158,7 +167,7 @@ function drawCellPose(ctx: CanvasRenderingContext2D, state: SpriteState): void {
 
   const lTilt = (alt ? -0.26 : -0.1) + twitch * 0.18;
   const rTilt = (alt ? 0.26 : 0.1) - twitch * 0.12;
-  drawTwinHeads(ctx, 0, shoulderY - 28, 1, lTilt, rTilt, state.time, alt ? 12.5 : 10.5, alt);
+  drawTwinHeads(ctx, 0, shoulderY - 28, 1, lTilt, rTilt, state.time, alt ? 12.5 : 10.5, alt, !state.unlit);
 }
 
 function drawSpinePose(ctx: CanvasRenderingContext2D, state: SpriteState): void {
@@ -248,6 +257,7 @@ export const geminiSprite: AgentSprite = {
   poses: ALL_SPRITE_POSES,
   draw(ctx: CanvasRenderingContext2D, anchor: SpriteAnchor, state: SpriteState): void {
     ctx.save();
+    if (state.unlit) ctx.filter = "grayscale(1) brightness(0.62)";
     ctx.translate(anchor.x, anchor.y);
     ctx.scale((anchor.flip ?? 1) * anchor.scale, anchor.scale);
     switch (state.pose) {

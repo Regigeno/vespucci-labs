@@ -63,7 +63,7 @@ export function buildNight(options: NightBuild): NightConfig {
     openingLog: extra
       ? "Overtime. One more hour. Be very sure."
       : diffusion
-        ? "Amos is on the line. Mercury is awake."
+        ? "The recorder clicks on. Mercury is awake."
         : `Night ${night} begins. All eight agents contained.`,
     dawnLog: extra ? "7:00 AM. The extra hour is over." : "6:00 AM. Shift complete.",
     gpt: {
@@ -72,7 +72,7 @@ export function buildNight(options: NightBuild): NightConfig {
       gapByHour: gaps,
       windowByHour: NIGHT_ONE.gpt.windowByHour.map((w) => Math.max(6, w - (night - 1))),
     },
-    gemini: night >= 2 || extra || diffusion ? schedule(night, extra ? 12 : 40, 8) : undefined,
+    gemini: night >= 2 || extra || diffusion ? schedule(night, extra ? 8 : 28, 16) : undefined,
     claude: night >= 3 || extra || diffusion ? schedule(night, extra ? 16 : 55, 8) : undefined,
     grok: night >= 4 || extra || diffusion ? schedule(night, extra ? 14 : 36, 7) : undefined,
     muse: night >= 5 || extra || diffusion ? { step: Math.max(16, 28 - night), hold: 6 } : undefined,

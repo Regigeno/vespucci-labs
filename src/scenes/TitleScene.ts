@@ -120,7 +120,7 @@ export class TitleScene implements Scene {
     if (this.leaving) return;
     this.leaving = true;
     this.game.audio.click();
-    this.game.goNight();
+    this.game.goPrelude();
   }
 
   private button(label: string, variant: string, onClick: () => void): HTMLButtonElement {

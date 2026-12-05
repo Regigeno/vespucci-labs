@@ -1,10 +1,11 @@
-export type Speaker = "amos" | "sasha" | "milo" | "gpt";
+export type Speaker = "amos" | "sasha" | "milo" | "gpt" | "tape";
 
 export const SPEAKER_NAMES: Record<Speaker, string> = {
   amos: "AMOS",
   sasha: "SASHA",
   milo: "MILO",
   gpt: "GPT",
+  tape: "PRIOR OPERATOR",
 };
 
 export interface Choice {

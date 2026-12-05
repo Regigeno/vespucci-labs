@@ -138,11 +138,14 @@ export class Hud {
     if (s.ringing) {
       this.phoneLabel.textContent = "INCOMING CALL";
       this.phoneSub.textContent = "Press E or click the phone";
-    } else {
+    } else if (s.onCall) {
       const m = Math.floor(s.callSeconds / 60);
       const sec = Math.floor(s.callSeconds % 60);
       this.phoneLabel.textContent = "AMOS CRAWFORD";
       this.phoneSub.textContent = `On call · ${m}:${sec.toString().padStart(2, "0")}`;
+    } else {
+      this.phoneLabel.textContent = "PHONE";
+      this.phoneSub.textContent = "No call";
     }
 
     const alerting = s.contactRemaining !== null && !s.commsVisible;

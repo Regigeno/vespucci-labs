@@ -42,6 +42,8 @@ export interface SpriteState {
   flicker: number;
   /** Progress in [0, 1] during a jumpscare lunge; ignored for camera poses. */
   scareProgress?: number;
+  /** Gemini's camera double: the fake has no visor light. */
+  unlit?: boolean;
 }
 
 /** Renderer contract implemented by each of the 7 animatronic sprites. */

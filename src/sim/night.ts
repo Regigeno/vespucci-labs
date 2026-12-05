@@ -447,6 +447,8 @@ export class NightSim {
     void dt;
   }
 
+  private grokHeld = 0;
+
   private stepGrok(dt: number, input: NightInput, blind: boolean, events: SimEvent[]): void {
     const schedule = this.config.grok;
     if (!schedule || !this.isActive("grok")) return;
@@ -463,12 +465,18 @@ export class NightSim {
       return;
     }
     if (!blind && input.watched === prompts.grok.camera) {
-      prompts.grok = null;
-      this.log("Grok caught on the dead feed.");
-      events.push({ type: "grokResolved", caught: true });
-      this.retreat("grok", events);
-      prompts.nextGrok = this.state.elapsed + this.rollGap(schedule);
-      return;
+      this.grokHeld += dt;
+      if (this.grokHeld >= 0.8) {
+        prompts.grok = null;
+        this.grokHeld = 0;
+        this.log("Grok caught on the dead feed.");
+        events.push({ type: "grokResolved", caught: true });
+        this.retreat("grok", events);
+        prompts.nextGrok = this.state.elapsed + this.rollGap(schedule);
+        return;
+      }
+    } else {
+      this.grokHeld = 0;
     }
     if (this.state.elapsed >= prompts.grok.deadline - EPS) {
       prompts.grok = null;
@@ -477,7 +485,6 @@ export class NightSim {
       this.advance("grok", events);
       prompts.nextGrok = this.state.elapsed + this.rollGap(schedule);
     }
-    void dt;
   }
 
   private stepWatcher(agent: "muse" | "nemotron", dt: number, input: NightInput, blind: boolean, events: SimEvent[]): void {

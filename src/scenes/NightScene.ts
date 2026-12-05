@@ -5,12 +5,13 @@ import { drawAgentSprite } from "../gfx/sprites";
 import { NightSim } from "../sim/night";
 import { buildNight } from "../sim/nights";
 import { overtimeComplete } from "../sim/campaign";
-import { AGENT_NAMES, type AgentId, type NodeId, type SimEvent } from "../sim/types";
+import { AGENT_NAMES, type AgentId, type NightState, type NodeId, type SimEvent } from "../sim/types";
 import { AmosDirector, type DirectorContext } from "../script/amos";
 import { GptScript } from "../script/gpt";
 import { OfficeView } from "../night/OfficeView";
 import { PAGES, Terminal, type TerminalPage } from "../night/Terminal";
 import { Hud } from "../night/Hud";
+import { cameraFor } from "../night/cameras";
 import { el } from "../ui/dom";
 
 export interface NightOutcome {
@@ -30,15 +31,6 @@ export interface NightMode {
   diffusion?: boolean;
   extraHour?: boolean;
 }
-
-const GREET: Record<number, string> = {
-  2: "Gemini is active tonight, and GPT has not gone back to sleep. If camera four shows two of them, mark the real one.",
-  3: "Claude is talking now. Silence is an answer it does not like. The costly reply is the one that sends it back.",
-  4: "Grok kills a feed and moves while it is dead. Open that camera before the outage ends.",
-  5: "Muse walks when you are not looking at her camera. The piano is the tell. Hold the feed and she sits back down.",
-  6: "Nemotron is out. The door heats faster, the fuses drain faster, and the glass fogs. Watch its camera to vent it.",
-  7: "Inkling will put words on your terminal that I did not send. Ignore them. Obeying is how it gets closer.",
-};
 
 const FIRST_CONTACT_LATEST = 115;
 const SCARE_W = 960;
@@ -66,6 +58,11 @@ export class NightScene implements Scene {
   private pendingClaude: "costly" | "selfish" | null = null;
   private pendingObey = false;
   private readonly prompts: HTMLElement;
+  private readonly hint: HTMLElement;
+  private geminiCanvas: HTMLCanvasElement | null = null;
+  private geminiCtx: CanvasRenderingContext2D | null = null;
+  private viewTime = 0;
+  private museTick = 1.6;
   private readonly fireButton: HTMLButtonElement;
   private readonly turnButton: HTMLButtonElement;
   private promptKey = "";
@@ -112,6 +109,7 @@ export class NightScene implements Scene {
       el("div", "dawn-sub", [mode.extraHour ? "Extra hour complete" : "Shift complete"]),
     ]);
     this.prompts = el("div", "night-prompts");
+    this.hint = el("div", "mech-hint");
     this.fireButton = el("button", "fire-button", ["Set the fire"]);
     this.fireButton.addEventListener("click", () => this.game.goEnding("arsonist"));
     this.turnButton = el("button", "turn-button", [el("span", "turn-label", ["Turn around"]), el("span", "turn-key", ["Q"])], {
@@ -124,20 +122,14 @@ export class NightScene implements Scene {
       this.terminal.root,
       this.hud.root,
       this.prompts,
+      this.hint,
       this.fireButton,
       this.turnButton,
       this.dawnOverlay,
       this.jumpscare,
     ]);
     this.hud.setNight(mode.extraHour ? "OVERTIME" : mode.diffusion ? "NIGHT 7" : `NIGHT ${mode.night}`);
-    if (mode.night > 1 || mode.extraHour || mode.diffusion) {
-      const line = mode.diffusion
-        ? "You wanted the truth about Cell 10. Mercury is awake. I can't see it either. Listen."
-        : mode.extraHour
-          ? "One more hour. Stay at the desk. Be very sure."
-          : (GREET[mode.night] ?? "Same rules. New company.");
-      this.director.greet(mode.extraHour ? "ot6" : mode.diffusion ? "diff" : `n${mode.night}`, line);
-    }
+    if (mode.night > 1 || mode.extraHour || mode.diffusion) this.director.silence();
 
     this.root.addEventListener("pointermove", (e) => {
       const p = this.game.toStage(e.clientX, e.clientY);
@@ -195,6 +187,7 @@ export class NightScene implements Scene {
 
   update(dt: number): void {
     const s = this.sim.state;
+    const blind = Boolean(s.power?.blackout || this.office.rear);
 
     if (!this.ending) {
       if (
@@ -208,7 +201,6 @@ export class NightScene implements Scene {
         this.sim.deferNextContact(dt);
       }
 
-      const blind = Boolean(s.power?.blackout || this.office.rear);
       const holdLink =
         (this.holdKey || this.holdPointer) &&
         !blind &&
@@ -269,6 +261,9 @@ export class NightScene implements Scene {
       linkHold: this.sim.config.gpt.linkHold,
       linkLine: this.gpt.duringLink(s.gpt.linkProgress, this.sim.config.gpt.linkHold),
       log: s.log,
+      gemini: s.prompts.gemini ? { realLeft: s.prompts.gemini.realLeft } : null,
+      deadCamera: s.prompts.grok?.camera ?? null,
+      fog: this.fogAmount(s),
     });
 
     const seatedCharge = s.power ? (s.power.seated === "a" ? s.power.a : s.power.b) : 100;
@@ -290,7 +285,11 @@ export class NightScene implements Scene {
       fuseB: s.power?.b ?? 100,
       seated: s.power?.seated ?? "a",
     });
+    this.viewTime += dt;
     this.renderPrompts();
+    this.drawGeminiPair();
+    this.updateHint(s, blind);
+    this.tickMuse(dt, blind);
     const canBurn =
       this.mode.night === 7 &&
       !this.mode.diffusion &&
@@ -385,18 +384,22 @@ export class NightScene implements Scene {
         break;
       case "geminiPrompt":
         audio.chime();
-        this.hud.showToast("CAM 04 · TWO FIGURES");
+        this.terminal.flagMovement(["cell_gemini"]);
+        this.hud.showToast("CAM 04 · MARK THE LIT VISOR", 3.5);
         break;
       case "claudePrompt":
         audio.chime();
         this.terminal.addTranscript("sys", "Claude is on the line.", s.elapsed);
         break;
       case "grokBlackout":
-        audio.staticBurst(0.4, 0.1);
-        this.hud.showToast(`SIGNAL LOST · ${event.camera.replace("cell_", "").toUpperCase()}`);
+        audio.staticBurst(0.5, 0.12);
+        this.terminal.flagMovement([event.camera]);
+        this.hud.showToast(`DEAD FEED · OPEN CAM ${cameraFor(event.camera)?.code ?? ""}`, 3);
         break;
       case "inklingPrompt":
         audio.chime();
+        this.terminal.flagMovement(["cell_inkling"]);
+        this.hud.showToast("FORGED NOTICE · LEAVE IT", 3);
         break;
       case "sealForcedOpen":
         audio.alarm();
@@ -468,21 +471,30 @@ export class NightScene implements Scene {
     this.promptKey = key;
     const nodes: HTMLElement[] = [];
     if (prompts.gemini) {
-      nodes.push(el("p", "prompt-copy", ["CAM 04 is showing two. Mark the real Gemini."]));
+      const canvas = el("canvas", "gemini-figures") as HTMLCanvasElement;
+      canvas.width = 760;
+      canvas.height = 220;
+      this.geminiCanvas = canvas;
+      this.geminiCtx = canvas.getContext("2d");
+      nodes.push(canvas);
+      nodes.push(el("p", "prompt-copy", ["CAM 04 is showing two. The real Gemini still has a lit visor. Mark that one."]));
       nodes.push(el("div", "prompt-row", [
         this.promptButton("Left figure", () => (this.pendingMark = "left")),
         this.promptButton("Right figure", () => (this.pendingMark = "right")),
       ]));
+    } else {
+      this.geminiCanvas = null;
+      this.geminiCtx = null;
     }
     if (prompts.claude) {
-      nodes.push(el("p", "prompt-copy", ["Claude wants an answer. The truth costs you the rest of this call."]));
+      nodes.push(el("p", "prompt-copy", ["Claude is on Comms. The costly answer sends it back. Silence or the easy answer lets it step forward."]));
       nodes.push(el("div", "prompt-row", [
         this.promptButton("Tell it the truth", () => (this.pendingClaude = "costly")),
         this.promptButton("Brush it off", () => (this.pendingClaude = "selfish")),
       ]));
     }
     if (prompts.inkling) {
-      nodes.push(el("p", "prompt-copy", ["TERMINAL NOTICE — not from Amos. Confirm the vent on Cell 09."]));
+      nodes.push(el("p", "prompt-copy", ["FORGED NOTICE — not from the station. It is flickering on CAM 09. Leave it. Confirming the vent lets Inkling closer."]));
       nodes.push(el("div", "prompt-row", [this.promptButton("Confirm vent", () => (this.pendingObey = true))]));
     }
     if (prompts.grok?.camera) {
@@ -490,7 +502,77 @@ export class NightScene implements Scene {
       nodes.push(el("p", "prompt-copy", [`Signal lost on ${name}. Open that camera.`]));
     }
     this.prompts.classList.toggle("show", nodes.length > 0);
+    this.prompts.classList.toggle("forged", Boolean(prompts.inkling));
     this.prompts.replaceChildren(...nodes);
+    this.drawGeminiPair();
+  }
+
+  private fogAmount(s: NightState): number {
+    const active = this.mode.night >= 6 || Boolean(this.mode.extraHour || this.mode.diffusion);
+    if (!active || s.locations.nemotron === "cell_nemotron") return 0;
+    if (this.terminal.open && this.terminal.page === "cameras" && this.terminal.camera === "cell_nemotron") {
+      return Math.max(0.14, 0.66 - s.prompts.nemoWatch / 8);
+    }
+    return 0.28;
+  }
+
+  private drawGeminiPair(): void {
+    const ctx = this.geminiCtx;
+    const canvas = this.geminiCanvas;
+    const prompt = this.sim.state.prompts.gemini;
+    if (!ctx || !canvas || !prompt) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.fillStyle = "#12161b";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#1c242c";
+    ctx.fillRect(18, 36, w / 2 - 28, h - 52);
+    ctx.fillRect(w / 2 + 10, 36, w / 2 - 28, h - 52);
+    const pose = { time: this.viewTime, pose: "cell" as const, tension: 0.35, flicker: 1, variant: "standard" as const };
+    drawAgentSprite(ctx, "gemini", { x: w * 0.27, y: h * 0.98, scale: 0.58 }, { ...pose, unlit: !prompt.realLeft });
+    drawAgentSprite(ctx, "gemini", { x: w * 0.73, y: h * 0.98, scale: 0.58 }, { ...pose, variant: "alt", unlit: prompt.realLeft });
+    ctx.fillStyle = "#e7eef2";
+    ctx.font = "700 16px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("LEFT", w * 0.27, 26);
+    ctx.fillText("RIGHT", w * 0.73, 26);
+  }
+
+  private updateHint(s: NightState, blind: boolean): void {
+    const watching = !blind && this.terminal.open && this.terminal.page === "cameras";
+    const museActive = this.mode.night >= 5 || Boolean(this.mode.extraHour || this.mode.diffusion);
+    const nemoActive = this.mode.night >= 6 || Boolean(this.mode.extraHour || this.mode.diffusion);
+    let text = "";
+    if (s.prompts.grok?.camera) {
+      const code = cameraFor(s.prompts.grok.camera)?.code ?? "";
+      text = watching && this.terminal.camera === s.prompts.grok.camera
+        ? "Stay on the dead feed."
+        : `Grok killed CAM ${code}. Open it and stay there.`;
+    } else if (nemoActive && s.locations.nemotron !== "cell_nemotron" && watching && this.terminal.camera === "cell_nemotron") {
+      text = `Venting Nemotron · ${Math.min(6, s.prompts.nemoWatch).toFixed(1)} / 6`;
+    } else if (museActive && watching && this.terminal.camera === "cell_muse") {
+      text = `Holding Muse · ${Math.min(6, s.prompts.museWatch).toFixed(1)} / 6`;
+    } else if (nemoActive && s.locations.nemotron !== "cell_nemotron") {
+      text = "The glass is fogging. Hold CAM 08.";
+    } else if (museActive && s.prompts.museAway > 4) {
+      text = "Piano. Muse is walking. Open CAM 07 and hold it.";
+    }
+    this.hint.textContent = text;
+    this.hint.classList.toggle("show", text.length > 0 && !this.ending);
+  }
+
+  private tickMuse(dt: number, blind: boolean): void {
+    const active = this.mode.night >= 5 || Boolean(this.mode.extraHour || this.mode.diffusion);
+    const watching = !blind && this.terminal.open && this.terminal.page === "cameras" && this.terminal.camera === "cell_muse";
+    if (!active || watching || this.ending) {
+      this.museTick = 2.4;
+      return;
+    }
+    this.museTick -= dt;
+    if (this.museTick <= 0) {
+      this.museTick = 2.8;
+      this.game.audio.pianoNote();
+    }
   }
 
   private promptButton(label: string, run: () => void): HTMLButtonElement {

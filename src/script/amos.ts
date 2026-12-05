@@ -47,7 +47,7 @@ interface Flags {
   toldAboutSasha: boolean | null;
 }
 
-export type CallState = "ringing" | "connected";
+export type CallState = "ringing" | "connected" | "silent";
 
 export interface Speaking {
   line: DialogueLine;
@@ -191,11 +191,13 @@ export class AmosDirector {
     this.gap = 0.4;
   }
 
-  /** Nights after the first start with Amos already on the line and the tutorial skipped. */
-  greet(id: string, text: string): void {
-    this.call = "connected";
+  /** Nights after the first do not put Amos on the phone at all. */
+  silence(): void {
+    this.call = "silent";
     this.tutorialIndex = TUTORIAL.length;
-    this.enqueue(amos(id, text), 2);
+    this.speaking = null;
+    this.pendingChoice = null;
+    this.queue = [];
   }
 
   choose(choiceId: string): void {
@@ -209,6 +211,7 @@ export class AmosDirector {
   }
 
   notify(event: DirectorEvent, ctx: DirectorContext): void {
+    if (this.call === "silent") return;
     switch (event.type) {
       case "phoneAnswered":
         this.answer();
@@ -309,6 +312,7 @@ export class AmosDirector {
   }
 
   update(dt: number, ctx: DirectorContext): void {
+    if (this.call === "silent") return;
     if (this.call === "ringing") {
       this.ringTimer += dt;
       if (this.ringTimer >= RING_AUTO_CONNECT) {

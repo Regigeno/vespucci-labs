@@ -30,6 +30,9 @@ export interface TerminalView {
   linkHold: number;
   linkLine: string;
   log: LogEntry[];
+  gemini: { realLeft: boolean } | null;
+  deadCamera: NodeId | null;
+  fog: number;
 }
 
 interface TranscriptEntry {
@@ -283,7 +286,17 @@ export class Terminal {
 
     if (!this.isOpen) return;
 
+    for (const [n, b] of this.mapButtons) {
+      b.classList.toggle("dead", n === v.deadCamera);
+      b.classList.toggle("doubled", Boolean(v.gemini) && n === "cell_gemini");
+    }
+
     if (this.page === "cameras") {
+      this.feed.configure({
+        gemini: v.gemini,
+        dead: v.deadCamera === this.camera,
+        fog: v.deadCamera === this.camera ? 0 : v.fog,
+      });
       const cam = cameraFor(this.camera);
       if (cam) {
         const present = agentsAtNode(this.camera, v.locations);
