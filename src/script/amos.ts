@@ -103,7 +103,7 @@ const TUTORIAL: TutorialStep[] = [
     kind: "line",
     line: amos(
       "t-fuses",
-      "Two fuses run the desk. One drains while you work, the other recharges on the back wall. Look hard to either side and you'll turn around. Seat the spare before the lights die.",
+      "Two fuses run the desk. One drains while you work, the other recharges on the back wall. The button on your right turns you around. Seat the spare before the lights die.",
     ),
   },
   { kind: "line", line: amos("t-job", "That's the job. Answer GPT. Watch the cameras. Use the seal when you mean it. Swap the fuses. I'll be right here.") },

@@ -43,7 +43,6 @@ export interface OfficeViewState {
 export class OfficeView {
   readonly root: HTMLElement;
   private facingBack = false;
-  private edgeDwell = 0;
   private readonly inner: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -109,7 +108,7 @@ export class OfficeView {
     this.fuseB.addEventListener("click", () => onSwap("b"));
     const fuseWall = el("div", "fuse-wall", [
       el("div", "fuse-kicker", ["STATION POWER"]),
-      el("p", "fuse-help", ["The seated fuse drains. The spare recharges. Turn back to the desk when you are done."]),
+      el("p", "fuse-help", ["The seated fuse drains. The spare recharges. The button on the right turns you back to the desk."]),
       el("div", "fuse-row", [this.fuseA, this.fuseB]),
     ]);
 
@@ -132,6 +131,15 @@ export class OfficeView {
 
   get rear(): boolean {
     return this.facingBack;
+  }
+
+  /** Face the fuse wall, or the desk. Looking around the office does not do this. */
+  toggleRear(): void {
+    this.facingBack = !this.facingBack;
+    if (!this.facingBack) {
+      this.pan = { x: 0.5, y: 0.5 };
+      this.target = { x: 0.5, y: 0.5 };
+    }
   }
 
   /** Pointer position in stage pixels. */
@@ -161,20 +169,6 @@ export class OfficeView {
       const k = Math.min(1, dt * 4);
       this.pan.x += (edge(this.target.x) - this.pan.x) * k;
       this.pan.y += (0.5 + (this.target.y - 0.5) * 0.6 - this.pan.y) * k;
-      const atEdge = this.pan.x < 0.02 || this.pan.x > 0.98;
-      this.edgeDwell = atEdge ? this.edgeDwell + dt : 0;
-      if (this.edgeDwell > 0.4) {
-        this.facingBack = true;
-        this.edgeDwell = 0;
-        this.pan.x = 0.5;
-      }
-    } else if (this.facingBack && !s.terminalOpen) {
-      const lookingCenter = this.target.x > 0.35 && this.target.x < 0.65;
-      this.edgeDwell = lookingCenter ? this.edgeDwell + dt : 0;
-      if (this.edgeDwell > 0.35) {
-        this.facingBack = false;
-        this.edgeDwell = 0;
-      }
     }
     this.shake = Math.max(0, this.shake - dt * 2.5);
     const sx = (Math.random() - 0.5) * 18 * this.shake;

@@ -31,8 +31,7 @@ All audio is synthesized at runtime with WebAudio; no audio files are needed.
 | 1–4 | Cameras · Seal · Comms · Log |
 | S | Toggle the airlock seal (terminal raised) |
 | Hold F / hold the button | Maintain the GPT link on Comms |
-| Look hard left or right | Turn around to Fuse A and Fuse B |
-| Look at the middle of the fuse wall | Turn back to the desk |
+| Side button / Q | Turn around to Fuse A and Fuse B, or turn back to the desk |
 | Hold Space / Esc | Skip the cutscene |
 
 ## How a night works

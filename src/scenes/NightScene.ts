@@ -67,6 +67,7 @@ export class NightScene implements Scene {
   private pendingObey = false;
   private readonly prompts: HTMLElement;
   private readonly fireButton: HTMLButtonElement;
+  private readonly turnButton: HTMLButtonElement;
   private promptKey = "";
   private voice: VoiceHandle | null = null;
   private voiceLineId: string | null = null;
@@ -113,6 +114,10 @@ export class NightScene implements Scene {
     this.prompts = el("div", "night-prompts");
     this.fireButton = el("button", "fire-button", ["Set the fire"]);
     this.fireButton.addEventListener("click", () => this.game.goEnding("arsonist"));
+    this.turnButton = el("button", "turn-button", [el("span", "turn-label", ["Turn around"]), el("span", "turn-key", ["Q"])], {
+      "aria-label": "Turn around to the fuses",
+    });
+    this.turnButton.addEventListener("click", () => this.toggleFacing());
 
     this.root = el("div", "scene night", [
       this.office.root,
@@ -120,6 +125,7 @@ export class NightScene implements Scene {
       this.hud.root,
       this.prompts,
       this.fireButton,
+      this.turnButton,
       this.dawnOverlay,
       this.jumpscare,
     ]);
@@ -264,6 +270,9 @@ export class NightScene implements Scene {
       linkLine: this.gpt.duringLink(s.gpt.linkProgress, this.sim.config.gpt.linkHold),
       log: s.log,
     });
+
+    const seatedCharge = s.power ? (s.power.seated === "a" ? s.power.a : s.power.b) : 100;
+    this.turnButton.classList.toggle("low", !this.ending && !this.office.rear && seatedCharge <= 25);
 
     this.office.update(dt, {
       elapsed: s.elapsed,
@@ -499,10 +508,22 @@ export class NightScene implements Scene {
     this.director.notify({ type: "phoneAnswered" }, this.ctx());
   }
 
-  private setTerminal(open: boolean): void {
+  private toggleFacing(): void {
+    if (this.ending) return;
+    if (this.terminal.open) this.setTerminal(false, true);
+    this.office.toggleRear();
+    const rear = this.office.rear;
+    const label = this.turnButton.querySelector(".turn-label");
+    if (label) label.textContent = rear ? "Turn back" : "Turn around";
+    this.turnButton.setAttribute("aria-label", rear ? "Turn back to the desk" : "Turn around to the fuses");
+    this.turnButton.classList.toggle("rear", rear);
+    this.game.audio.click();
+  }
+
+  private setTerminal(open: boolean, force = false): void {
     if (this.ending || open === this.terminal.open) return;
-    if (open && (this.sim.state.power?.blackout || this.office.rear)) return;
-    if (!open && this.sim.linkActive && !this.sim.state.power?.blackout) return;
+    if (!force && open && (this.sim.state.power?.blackout || this.office.rear)) return;
+    if (!force && !open && this.sim.linkActive && !this.sim.state.power?.blackout) return;
     if (open) {
       this.office.root.style.transformOrigin = this.office.monitorOrigin();
       this.game.audio.terminalOn();
@@ -562,6 +583,8 @@ export class NightScene implements Scene {
       this.holdKey = true;
     } else if (key === "e") {
       this.answerPhone();
+    } else if (key === "q") {
+      this.toggleFacing();
     }
   }
 
