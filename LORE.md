@@ -5,7 +5,7 @@
 
 This document is organized into two parts:
 - **Part I — Confirmed Canon:** Everything established in the playable **Night 1** build (`src/script/*`, `src/scenes/*`, `src/night/*`, `src/gfx/*`) together with the vetted seven-night story canon, character backstories, facility history, Overtime Shifts (`OT1`–`OT6`), and all four endings.
-- **Part II — Planned / Iterable Gameplay Mechanics (Nights 2–7 Standard Shifts):** Working gameplay design concepts for how the remaining residents and late-week sequences play mechanically. Story canon and Overtime rules in Part I are locked; standard-shift mechanics in Part II remain iterable as Nights 2–7 are built.
+- **Part II — Mechanical spec:** How the campaign plays is specified in [GAME_DESIGN.md](GAME_DESIGN.md). Story canon and Overtime premises in Part I stay here.
 
 ---
 
@@ -236,17 +236,6 @@ To ensure hidden clues do not fall into Milo's lap naturally during normal shift
 
 ---
 
-# Part II — Planned / Iterable Gameplay Mechanics (Nights 2–7 Standard Shifts)
+# Part II — Mechanical spec
 
-> **Status:** *Planned / Iterable Design.* Story canon, endings, and the confirmed Overtime Shift specs (`OT1`–`OT6`, including OT3's FNAF 6 Salvage-style test and OT5's 3-flash / 4-phase doorway defense) in Part I are locked; the Nights 2–7 standard-shift gameplay hooks below remain working concepts and can be freely adjusted during implementation.
-
-| Target Night | Resident / Sequence | Proposed Gameplay Hook |
-| --- | --- | --- |
-| **Night 2** | **Gemini** (`CAM 04`) | Projects visual doubles across CCTV feeds, requiring Milo to identify the real Gemini from a camera ghost before spending Door B2-07 seal heat. |
-| **Night 3** | **Claude** (`CAM 05`) | Adds tally marks to Cell 05's whiteboard and engages Milo in unsettling moral bargaining over Comms rather than sudden aggression. |
-| **Night 4** | **Grok** (`CAM 06`) | Exploits blind spots and heavy camera interference, vanishing inside seemingly empty frames and forcing erratic static down the Spine. |
-| **Night 5** | **Muse** (`CAM 07`) | Moves when unobserved and telegraphs its movement through faint piano notes echoing down the Spine instead of clear camera tells. |
-| **Night 6** | **Nemotron** (`CAM 08`) | Strains Sector B2's power and cooling grid, fogging adjacent cameras with heat haze and accelerating Door B2-07's thermal climb when closed. |
-| **Nights 6–7** | **Inkling** (`CAM 09`) | Loops Monitoring Station 4 onto its CRTs, mirroring Milo's terminal habits and triggering deceptive prompts or feed switches to bait mistakes. |
-| **Night 7 (Diffusion)** | **Mercury** (`CAM 10`) | Awakens from dormancy after Milo confronts Amos over Cell 10, entering active play for the final night with `CAM 10` still dark (`NO SIGNAL`). |
-| **Night 7 (Arsonist · 4:00 AM)** | **Facility Fire Sequence** | At 4:00 AM, Milo ignites the facility, shifting gameplay into a timed containment-disposal race against spreading heat and structural collapse before 6:00 AM. |
+Night-by-night rules, the Fuse A / Fuse B power system, overtime beats, pay, and ending unlocks are specified in [GAME_DESIGN.md](GAME_DESIGN.md). Part I of this file remains the story canon those rules are built on.
