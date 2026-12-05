@@ -1,8 +1,8 @@
-# Vespucci Labs — Night 1 Demo
+# Vespucci Labs
 
-A FNAF-style containment horror prototype. You are Milo Hunter, 23, on the first night of a one-week contract as night operator at Vespucci Labs, where seven rogue AIs are held. Amos Crawford, the manager, stays on the phone and walks you through the shift live.
+A FNAF-style containment horror game. You are Milo Hunter, 23, on a one-week contract as night operator at Vespucci Labs. Seven nights, six optional overtime shifts, and four endings. Amos Crawford stays on the phone. Story canon is in `LORE.md`. How the nights play is in `GAME_DESIGN.md`.
 
-The demo covers one full night: menu → rainy walk-up cutscene (Milo on a call with Sasha) → Night 1 (12 AM–6 AM, about six minutes) → back to the title. Only GPT is active tonight; the other six agents stay in their cells.
+The beta runs the full week: menu → rainy walk-up → Nights 1–7 (12 AM–6 AM, about six minutes each). Each night adds a resident, and earlier residents stay active. A saved week can be continued from the title.
 
 ## Running
 
@@ -25,14 +25,19 @@ All audio is synthesized at runtime with WebAudio; no audio files are needed.
 | 1–4 | Cameras · Seal · Comms · Log |
 | S | Toggle the airlock seal (terminal raised) |
 | Hold F / hold the button | Maintain the GPT link on Comms |
+| Look hard left or right | Turn around to Fuse A and Fuse B |
+| Look at the middle of the fuse wall | Turn back to the desk |
 | Hold Space / Esc | Skip the cutscene |
 
-## How Night 1 works
+## How a night works
 
 - GPT opens a contact window on Comms. Hold the link for 6 seconds inside the window to push it back one room.
-- Every missed contact moves GPT one room closer: cell → spine → airlock → office.
-- While GPT is at the airlock, a shut seal blocks it from entering. The seal heats while shut. At 100% it forces itself open and can't relock until it cools below 40%.
-- GPT reaching the office ends the night. Surviving to 6:00 AM completes the shift and returns you to the title.
+- Later nights add Gemini (mark the real figure), Claude (a choice on Comms), Grok (open the dead camera), Muse and Nemotron (watch their cameras to send them back), and Inkling (ignore the forged prompt). Mercury appears only if you confront Amos on Night 7.
+- Every missed pressure moves that resident one room closer: cell → spine → airlock → office.
+- A shut seal blocks every resident in the airlock. The seal heats while shut. At 100% it forces itself open and can't relock until it cools below 40%.
+- One fuse is seated and drains. The other recharges. At 0% the station blacks out until you seat the spare.
+- After Nights 1–6 you can work overtime for extra pay. Skipping one ends the overtime streak and locks the Diffusion and Arsonist endings.
+- Surviving Night 7 offers the dawn choice. The full rules are in `GAME_DESIGN.md`.
 
 ## Debug parameters
 

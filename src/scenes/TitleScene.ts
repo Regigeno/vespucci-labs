@@ -2,6 +2,7 @@ import { STAGE_H, STAGE_W } from "../constants";
 import type { Game, Scene } from "../game";
 import { RainLayer } from "../fx/Rain";
 import { drawFacilityExterior } from "../gfx/rooms/exteriorScenes";
+import { loadCampaign } from "../sim/campaign";
 import { el } from "../ui/dom";
 
 const BG_W = 1280;
@@ -29,7 +30,8 @@ export class TitleScene implements Scene {
 
     this.rain = new RainLayer({ width: STAGE_W, height: STAGE_H, density: 520, wind: 0.12, lens: false, horizon: 0.62 });
 
-    const play = this.button("Begin Shift", "primary", () => this.play());
+    const play = this.button("New week", "primary", () => this.play());
+    const resume = loadCampaign() ? this.button("Continue", "", () => this.resume()) : null;
     const controls = this.button("Controls", "", () => this.togglePanel("controls"));
     const settings = this.button("Settings", "", () => this.togglePanel("settings"));
 
@@ -37,7 +39,7 @@ export class TitleScene implements Scene {
       el("div", "title-kicker", ["Containment Division"]),
       el("h1", "title-name", ["VESPUCCI", el("span", "", ["LABS"])]),
       el("div", "title-sub", ["Night Operator Program"]),
-      el("nav", "title-menu", [play, controls, settings]),
+      el("nav", "title-menu", resume ? [play, resume, controls, settings] : [play, controls, settings]),
     ]);
 
     this.panel = el("div", "title-panel");
@@ -56,7 +58,7 @@ export class TitleScene implements Scene {
       this.panel,
       badge,
       el("div", "title-footer", [
-        el("span", "", ["Demo build · Night 1 of 7"]),
+        el("span", "", ["Beta · Nights 1–7"]),
         el("span", "", ["Vespucci Labs is a work of fiction."]),
       ]),
     ]);
@@ -111,7 +113,14 @@ export class TitleScene implements Scene {
     if (this.leaving) return;
     this.leaving = true;
     this.game.audio.click();
-    this.game.goCutscene();
+    this.game.beginCampaign();
+  }
+
+  private resume(): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.game.audio.click();
+    this.game.goNight();
   }
 
   private button(label: string, variant: string, onClick: () => void): HTMLButtonElement {

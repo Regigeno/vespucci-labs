@@ -17,6 +17,7 @@ export interface HudState {
 
 export class Hud {
   readonly root: HTMLElement;
+  private readonly nightTitle: HTMLElement;
   private readonly clock: HTMLElement;
   private readonly sealLabel: HTMLElement;
   private readonly sealHeat: HTMLElement;
@@ -37,6 +38,7 @@ export class Hud {
   private lastClock = "";
 
   constructor(onPhone: () => void, onChoice: (id: string) => void) {
+    this.nightTitle = el("strong", "", ["NIGHT 1"]);
     this.clock = el("div", "hud-clock");
     this.sealLabel = el("span", "hud-seal-label");
     this.sealHeat = el("i", "hud-seal-heat");
@@ -68,13 +70,17 @@ export class Hud {
 
     this.root = el("div", "hud", [
       el("div", "hud-top", [
-        el("div", "hud-night", [el("strong", "", ["NIGHT 1"]), el("span", "", ["Vespucci Labs · Station 4"])]),
+        el("div", "hud-night", [this.nightTitle, el("span", "", ["Vespucci Labs · Station 4"])]),
         this.clock,
       ]),
       this.alert,
       this.toast,
       el("div", "hud-bottom", [this.sealChip, el("div", "hud-dialogue", [this.subtitle, this.choices]), this.phoneChip]),
     ]);
+  }
+
+  setNight(label: string): void {
+    this.nightTitle.textContent = label;
   }
 
   showToast(text: string, seconds = 2.2): void {

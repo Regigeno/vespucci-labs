@@ -46,7 +46,7 @@ describe("Amos on the phone", () => {
     const amos = new AmosDirector();
     amos.answer();
     amos.notify({ type: "terminalOpened" }, ctx);
-    advance(amos, 90);
+    advance(amos, 120);
     expect(said(amos)).toContain("t-check");
     expect(amos.tutorialComplete).toBe(true);
     expect(said(amos).some((id) => id.startsWith("t-check-"))).toBe(true);

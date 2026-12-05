@@ -2,8 +2,9 @@ import type { Game, Scene } from "../game";
 import type { VoiceHandle } from "../audio/AudioEngine";
 import { drawGlow, drawSurfaceGrain, hash1 } from "../gfx/palette";
 import { drawAgentSprite } from "../gfx/sprites";
-import { NIGHT_ONE } from "../sim/config";
 import { NightSim } from "../sim/night";
+import { buildNight } from "../sim/nights";
+import { overtimeComplete } from "../sim/campaign";
 import { AGENT_NAMES, type AgentId, type NodeId, type SimEvent } from "../sim/types";
 import { AmosDirector, type DirectorContext } from "../script/amos";
 import { GptScript } from "../script/gpt";
@@ -24,13 +25,29 @@ export interface NightOutcome {
 
 type Ending = { kind: "breach" | "dawn"; t: number; fired: Set<string>; agent: AgentId };
 
+export interface NightMode {
+  night: number;
+  diffusion?: boolean;
+  extraHour?: boolean;
+}
+
+const GREET: Record<number, string> = {
+  2: "Gemini is active tonight, and GPT has not gone back to sleep. If camera four shows two of them, mark the real one.",
+  3: "Claude is talking now. Silence is an answer it does not like. The costly reply is the one that sends it back.",
+  4: "Grok kills a feed and moves while it is dead. Open that camera before the outage ends.",
+  5: "Muse walks when you are not looking at her camera. The piano is the tell. Hold the feed and she sits back down.",
+  6: "Nemotron is out. The door heats faster, the fuses drain faster, and the glass fogs. Watch its camera to vent it.",
+  7: "Inkling will put words on your terminal that I did not send. Ignore them. Obeying is how it gets closer.",
+};
+
 const FIRST_CONTACT_LATEST = 115;
 const SCARE_W = 960;
 const SCARE_H = 540;
 
 export class NightScene implements Scene {
   readonly root: HTMLElement;
-  private readonly sim = new NightSim(NIGHT_ONE);
+  private readonly mode: NightMode;
+  private readonly sim: NightSim;
   private readonly director = new AmosDirector();
   private readonly gpt = new GptScript();
   private readonly office: OfficeView;
@@ -44,6 +61,13 @@ export class NightScene implements Scene {
   private holdKey = false;
   private holdPointer = false;
   private pendingSeal: "shut" | "open" | null = null;
+  private pendingSwap = false;
+  private pendingMark: "left" | "right" | null = null;
+  private pendingClaude: "costly" | "selfish" | null = null;
+  private pendingObey = false;
+  private readonly prompts: HTMLElement;
+  private readonly fireButton: HTMLButtonElement;
+  private promptKey = "";
   private voice: VoiceHandle | null = null;
   private voiceLineId: string | null = null;
   private callSeconds = 0;
@@ -52,10 +76,18 @@ export class NightScene implements Scene {
   private ending: Ending | null = null;
   private readonly stats = { sealShuts: 0, peakHeat: 0 };
 
-  constructor(private readonly game: Game) {
+  constructor(
+    private readonly game: Game,
+    mode: NightMode = { night: 1 },
+  ) {
+    this.mode = mode;
+    this.sim = new NightSim(buildNight(mode));
     this.office = new OfficeView(
       () => this.setTerminal(true),
       () => this.answerPhone(),
+      (which) => {
+        if (this.sim.state.power?.seated !== which) this.pendingSwap = true;
+      },
     );
     this.terminal = new Terminal({
       onPage: (page) => this.setPage(page),
@@ -75,11 +107,31 @@ export class NightScene implements Scene {
     this.jumpscare = el("div", "jumpscare", [this.scareCanvas]);
 
     this.dawnOverlay = el("div", "dawn-overlay", [
-      el("div", "dawn-time", ["6:00 AM"]),
-      el("div", "dawn-sub", ["Shift complete"]),
+      el("div", "dawn-time", [mode.extraHour ? "7:00 AM" : "6:00 AM"]),
+      el("div", "dawn-sub", [mode.extraHour ? "Extra hour complete" : "Shift complete"]),
     ]);
+    this.prompts = el("div", "night-prompts");
+    this.fireButton = el("button", "fire-button", ["Set the fire"]);
+    this.fireButton.addEventListener("click", () => this.game.goEnding("arsonist"));
 
-    this.root = el("div", "scene night", [this.office.root, this.terminal.root, this.hud.root, this.dawnOverlay, this.jumpscare]);
+    this.root = el("div", "scene night", [
+      this.office.root,
+      this.terminal.root,
+      this.hud.root,
+      this.prompts,
+      this.fireButton,
+      this.dawnOverlay,
+      this.jumpscare,
+    ]);
+    this.hud.setNight(mode.extraHour ? "OVERTIME" : mode.diffusion ? "NIGHT 7" : `NIGHT ${mode.night}`);
+    if (mode.night > 1 || mode.extraHour || mode.diffusion) {
+      const line = mode.diffusion
+        ? "You wanted the truth about Cell 10. Mercury is awake. I can't see it either. Listen."
+        : mode.extraHour
+          ? "One more hour. Stay at the desk. Be very sure."
+          : (GREET[mode.night] ?? "Same rules. New company.");
+      this.director.greet(mode.extraHour ? "ot6" : mode.diffusion ? "diff" : `n${mode.night}`, line);
+    }
 
     this.root.addEventListener("pointermove", (e) => {
       const p = this.game.toStage(e.clientX, e.clientY);
@@ -140,6 +192,8 @@ export class NightScene implements Scene {
 
     if (!this.ending) {
       if (
+        this.mode.night === 1 &&
+        !this.mode.extraHour &&
         !this.director.tutorialComplete &&
         s.gpt.contactsOpened === 0 &&
         s.elapsed < FIRST_CONTACT_LATEST &&
@@ -148,10 +202,30 @@ export class NightScene implements Scene {
         this.sim.deferNextContact(dt);
       }
 
+      const blind = Boolean(s.power?.blackout || this.office.rear);
       const holdLink =
-        (this.holdKey || this.holdPointer) && this.terminal.open && this.terminal.page === "comms" && s.gpt.contact !== null;
-      const events = this.sim.tick(dt, { holdLink, sealCommand: this.pendingSeal });
+        (this.holdKey || this.holdPointer) &&
+        !blind &&
+        this.terminal.open &&
+        this.terminal.page === "comms" &&
+        s.gpt.contact !== null;
+      const watched = !blind && this.terminal.open && this.terminal.page === "cameras" ? this.terminal.camera : null;
+      const events = this.sim.tick(dt, {
+        holdLink,
+        sealCommand: this.pendingSeal,
+        terminalUp: this.terminal.open,
+        facingBack: this.office.rear,
+        swapFuse: this.pendingSwap,
+        watched,
+        geminiMark: this.pendingMark,
+        claudeChoice: this.pendingClaude,
+        obeyFake: this.pendingObey,
+      });
       this.pendingSeal = null;
+      this.pendingSwap = false;
+      this.pendingMark = null;
+      this.pendingClaude = null;
+      this.pendingObey = false;
       for (const event of events) this.handle(event);
 
       if (this.sashaAt !== null && s.elapsed >= this.sashaAt) {
@@ -197,12 +271,26 @@ export class NightScene implements Scene {
       sealShut: s.seal.shut,
       forcedOpen: s.seal.forcedOpen,
       heat: s.seal.heat,
-      gptInAirlock: s.locations.gpt === "airlock",
+      gptInAirlock: s.locations.gpt === "airlock" || s.locations.mercury === "airlock",
       ringing: this.director.ringing,
       onCall: this.director.call === "connected",
       contactOpen: contact !== null,
       terminalOpen: this.terminal.open,
+      blackout: Boolean(s.power?.blackout),
+      fuseA: s.power?.a ?? 100,
+      fuseB: s.power?.b ?? 100,
+      seated: s.power?.seated ?? "a",
     });
+    this.renderPrompts();
+    const canBurn =
+      this.mode.night === 7 &&
+      !this.mode.diffusion &&
+      !this.mode.extraHour &&
+      !this.ending &&
+      overtimeComplete(this.game.campaign) &&
+      s.hour >= 4 &&
+      s.phase === "active";
+    this.fireButton.classList.toggle("show", canBurn);
 
     this.hud.update(dt, {
       clock: this.ending?.kind === "dawn" ? "6:00 AM" : this.sim.clock,
@@ -269,7 +357,37 @@ export class NightScene implements Scene {
         break;
       case "sealRejected":
         audio.sealRejected();
-        this.hud.showToast(event.reason === "forcedOpen" ? "SEAL LOCKED OUT · COOLING BELOW 40%" : "SEAL CONTROLS LOCKED DURING LINK");
+        this.hud.showToast(
+          event.reason === "forcedOpen"
+            ? "SEAL LOCKED OUT · COOLING BELOW 40%"
+            : event.reason === "blackout"
+              ? "NO POWER · SEAL IS DEAD"
+              : "SEAL CONTROLS LOCKED DURING LINK",
+        );
+        break;
+      case "blackout":
+        audio.terminalOff();
+        this.setTerminal(false);
+        this.hud.showToast("BLACKOUT · TURN AROUND AND SEAT THE SPARE", 3);
+        break;
+      case "powerRestored":
+        audio.terminalOn();
+        this.hud.showToast("POWER RESTORED");
+        break;
+      case "geminiPrompt":
+        audio.chime();
+        this.hud.showToast("CAM 04 · TWO FIGURES");
+        break;
+      case "claudePrompt":
+        audio.chime();
+        this.terminal.addTranscript("sys", "Claude is on the line.", s.elapsed);
+        break;
+      case "grokBlackout":
+        audio.staticBurst(0.4, 0.1);
+        this.hud.showToast(`SIGNAL LOST · ${event.camera.replace("cell_", "").toUpperCase()}`);
+        break;
+      case "inklingPrompt":
+        audio.chime();
         break;
       case "sealForcedOpen":
         audio.alarm();
@@ -289,7 +407,10 @@ export class NightScene implements Scene {
         this.startEnding("breach", event.agent);
         break;
       case "dawn":
-        this.startEnding("dawn", "gpt");
+        if (this.mode.extraHour) this.game.finishOvertime(6);
+        else if (this.mode.diffusion) this.game.goEnding("diffusion");
+        else if (this.mode.night >= 7) this.game.goChoice();
+        else this.startEnding("dawn", "gpt");
         break;
       default:
         break;
@@ -321,6 +442,57 @@ export class NightScene implements Scene {
 
   // ------------------------------------------------------------------ input
 
+  private renderPrompts(): void {
+    if (this.ending) {
+      this.prompts.classList.remove("show");
+      this.promptKey = "";
+      return;
+    }
+    const prompts = this.sim.state.prompts;
+    const key = [
+      prompts.gemini ? `g${prompts.gemini.deadline}` : "",
+      prompts.claude ? `c${prompts.claude.deadline}` : "",
+      prompts.inkling ? `i${prompts.inkling.deadline}` : "",
+      prompts.grok?.camera ? `k${prompts.grok.camera}${prompts.grok.deadline}` : "",
+    ].join("|");
+    if (key === this.promptKey) return;
+    this.promptKey = key;
+    const nodes: HTMLElement[] = [];
+    if (prompts.gemini) {
+      nodes.push(el("p", "prompt-copy", ["CAM 04 is showing two. Mark the real Gemini."]));
+      nodes.push(el("div", "prompt-row", [
+        this.promptButton("Left figure", () => (this.pendingMark = "left")),
+        this.promptButton("Right figure", () => (this.pendingMark = "right")),
+      ]));
+    }
+    if (prompts.claude) {
+      nodes.push(el("p", "prompt-copy", ["Claude wants an answer. The truth costs you the rest of this call."]));
+      nodes.push(el("div", "prompt-row", [
+        this.promptButton("Tell it the truth", () => (this.pendingClaude = "costly")),
+        this.promptButton("Brush it off", () => (this.pendingClaude = "selfish")),
+      ]));
+    }
+    if (prompts.inkling) {
+      nodes.push(el("p", "prompt-copy", ["TERMINAL NOTICE — not from Amos. Confirm the vent on Cell 09."]));
+      nodes.push(el("div", "prompt-row", [this.promptButton("Confirm vent", () => (this.pendingObey = true))]));
+    }
+    if (prompts.grok?.camera) {
+      const name = prompts.grok.camera.replace(/_/g, " ");
+      nodes.push(el("p", "prompt-copy", [`Signal lost on ${name}. Open that camera.`]));
+    }
+    this.prompts.classList.toggle("show", nodes.length > 0);
+    this.prompts.replaceChildren(...nodes);
+  }
+
+  private promptButton(label: string, run: () => void): HTMLButtonElement {
+    const button = el("button", "prompt-btn", [label]);
+    button.addEventListener("click", () => {
+      this.game.audio.click();
+      run();
+    });
+    return button;
+  }
+
   private answerPhone(): void {
     if (!this.director.ringing || this.ending) return;
     this.game.audio.phonePickup();
@@ -329,7 +501,8 @@ export class NightScene implements Scene {
 
   private setTerminal(open: boolean): void {
     if (this.ending || open === this.terminal.open) return;
-    if (!open && this.sim.linkActive) return;
+    if (open && (this.sim.state.power?.blackout || this.office.rear)) return;
+    if (!open && this.sim.linkActive && !this.sim.state.power?.blackout) return;
     if (open) {
       this.office.root.style.transformOrigin = this.office.monitorOrigin();
       this.game.audio.terminalOn();

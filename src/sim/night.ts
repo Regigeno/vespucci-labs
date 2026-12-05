@@ -1,4 +1,4 @@
-import type { NightConfig } from "./config";
+import type { NightConfig, PromptSchedule } from "./config";
 import { createRng, rangeFrom } from "./rng";
 import {
   AGENT_NAMES,
@@ -32,12 +32,12 @@ export function nodeLabel(node: NodeId): string {
   return NODE_LABELS[node];
 }
 
-/** "12:00 AM" … "6:00 AM", from elapsed seconds. */
-export function clockLabel(elapsed: number, secondsPerHour: number): string {
-  const totalMinutes = Math.floor((elapsed / secondsPerHour) * 60);
+/** "12:00 AM" … "6:00 AM", from elapsed seconds. `offsetHours` shifts the displayed hour. */
+export function clockLabel(elapsed: number, secondsPerHour: number, offsetHours = 0): string {
+  const totalMinutes = Math.floor((elapsed / secondsPerHour) * 60) + offsetHours * 60;
   const hour = Math.floor(totalMinutes / 60);
   const minute = totalMinutes % 60;
-  const displayHour = hour === 0 ? 12 : hour;
+  const displayHour = hour % 12 === 0 ? 12 : hour % 12;
   return `${displayHour}:${minute.toString().padStart(2, "0")} AM`;
 }
 
@@ -81,8 +81,24 @@ export class NightSim {
         linksCompleted: 0,
         contactsMissed: 0,
       },
+      power: config.power ? { a: 100, b: 100, seated: "a", blackout: false } : null,
+      prompts: {
+        gemini: null,
+        nextGemini: config.gemini?.firstAt ?? Number.POSITIVE_INFINITY,
+        claude: null,
+        nextClaude: config.claude?.firstAt ?? Number.POSITIVE_INFINITY,
+        grok: null,
+        nextGrok: config.grok?.firstAt ?? Number.POSITIVE_INFINITY,
+        inkling: null,
+        nextInkling: config.inkling?.firstAt ?? Number.POSITIVE_INFINITY,
+        museAway: 0,
+        museWatch: 0,
+        nemoAway: 0,
+        nemoWatch: 0,
+        nextMercury: config.mercury ? 25 : Number.POSITIVE_INFINITY,
+      },
       breachedBy: null,
-      log: [{ at: 0, text: "Night 1 begins. All eight agents contained." }],
+      log: [{ at: 0, text: config.openingLog ?? "Night 1 begins. All eight agents contained." }],
     };
   }
 
@@ -91,7 +107,15 @@ export class NightSim {
   }
 
   get clock(): string {
-    return clockLabel(this.state.elapsed, this.config.secondsPerHour);
+    return clockLabel(this.state.elapsed, this.config.secondsPerHour, this.config.clockOffsetHours ?? 0);
+  }
+
+  private get active(): readonly AgentId[] {
+    return this.config.active ?? ["gpt"];
+  }
+
+  private isActive(agent: AgentId): boolean {
+    return this.active.includes(agent);
   }
 
   get linkActive(): boolean {
@@ -108,14 +132,23 @@ export class NightSim {
     const events: SimEvent[] = [];
     let remaining = Math.max(0, dt);
     let sealCommand = input.sealCommand;
+    let swapFuse = input.swapFuse ?? false;
+    let geminiMark = input.geminiMark ?? null;
+    let claudeChoice = input.claudeChoice ?? null;
+    let obeyFake = input.obeyFake ?? false;
     while (remaining > 1e-9 && this.state.phase === "active") {
       const step = Math.min(STEP, remaining);
       remaining -= step;
-      this.step(step, { holdLink: input.holdLink, sealCommand }, events);
+      this.step(step, { ...input, sealCommand, swapFuse, geminiMark, claudeChoice, obeyFake }, events);
       sealCommand = null;
+      swapFuse = false;
+      geminiMark = null;
+      claudeChoice = null;
+      obeyFake = false;
     }
-    if (dt === 0 && sealCommand && this.state.phase === "active") {
-      this.applySealCommand(sealCommand, events);
+    if (dt === 0 && this.state.phase === "active") {
+      if (sealCommand) this.applySealCommand(sealCommand, events);
+      if (swapFuse) this.swapFuse(events);
     }
     return events;
   }
@@ -133,23 +166,27 @@ export class NightSim {
       s.hour = hour;
       if (hour < this.config.hours) {
         events.push({ type: "hour", hour });
-        this.log(`${clockLabel(s.elapsed, this.config.secondsPerHour)}.`);
+        this.log(`${this.clock}.`);
       }
     }
     if (s.elapsed >= this.nightLength - EPS) {
       s.phase = "dawn";
       s.gpt.contact = null;
       s.gpt.linkProgress = 0;
-      this.log("6:00 AM. Shift complete.");
+      this.clearPrompts();
+      this.log(this.config.dawnLog ?? "6:00 AM. Shift complete.");
       events.push({ type: "dawn" });
       return;
     }
 
-    // 3. Office: seal heat
-    this.stepSeal(dt, events);
+    // 3. Power, then seal heat. A blackout freezes the door where it is.
+    this.stepPower(dt, input, events);
+    if (!s.power?.blackout) this.stepSeal(dt, events);
 
-    // 4. Agents: only GPT acts in the Night 1 demo
-    this.stepGpt(dt, input.holdLink, events);
+    // 4. Agents
+    const blind = Boolean(s.power?.blackout || input.facingBack);
+    this.stepGpt(dt, input.holdLink && !blind, events);
+    this.stepOthers(dt, input, blind, events);
 
     // 5. Breach
     for (const agent of ROSTER) {
@@ -167,6 +204,10 @@ export class NightSim {
 
   private applySealCommand(command: "shut" | "open", events: SimEvent[]): void {
     const seal = this.state.seal;
+    if (this.state.power?.blackout) {
+      events.push({ type: "sealRejected", reason: "blackout" });
+      return;
+    }
     if (this.linkActive) {
       events.push({ type: "sealRejected", reason: "linkActive" });
       return;
@@ -191,8 +232,12 @@ export class NightSim {
   private stepSeal(dt: number, events: SimEvent[]): void {
     const seal = this.state.seal;
     const cfg = this.config.seal;
+    const nemoHot =
+      this.isActive("nemotron") && this.state.locations.nemotron !== "cell_nemotron"
+        ? (this.config.nemotron?.heatMultiplier ?? 1)
+        : 1;
     if (seal.shut) {
-      seal.heat = Math.min(cfg.forceOpenAt, seal.heat + cfg.heatGainShut * dt);
+      seal.heat = Math.min(cfg.forceOpenAt, seal.heat + cfg.heatGainShut * nemoHot * dt);
       if (!this.heatWarned && seal.heat >= cfg.warnAt) {
         this.heatWarned = true;
         events.push({ type: "heatWarning" });
@@ -280,6 +325,262 @@ export class NightSim {
       }
       this.scheduleNextContact();
     }
+  }
+
+  private stepPower(dt: number, input: NightInput, events: SimEvent[]): void {
+    const power = this.state.power;
+    const cfg = this.config.power;
+    if (!power || !cfg) return;
+    if (input.swapFuse && input.facingBack) this.swapFuse(events);
+    const spare = power.seated === "a" ? "b" : "a";
+    power[spare] = Math.min(100, power[spare] + cfg.recharge * dt);
+    if (power.blackout) return;
+    let drain = cfg.baseDrain;
+    if (input.terminalUp) drain += cfg.terminalBonus;
+    if (this.state.seal.shut) drain += cfg.sealBonus;
+    if (this.isActive("nemotron") && this.state.locations.nemotron !== "cell_nemotron") drain += cfg.nemotronBonus;
+    power[power.seated] = Math.max(0, power[power.seated] - drain * dt);
+    if (power[power.seated] <= EPS) {
+      power[power.seated] = 0;
+      power.blackout = true;
+      this.state.gpt.linkProgress = 0;
+      this.linkWasHeld = false;
+      this.log("Power lost. Station blackout.");
+      events.push({ type: "blackout" });
+    }
+  }
+
+  private swapFuse(events: SimEvent[]): void {
+    const power = this.state.power;
+    if (!power) return;
+    power.seated = power.seated === "a" ? "b" : "a";
+    const restored = power.blackout && power[power.seated] > 1;
+    power.blackout = power[power.seated] <= 1;
+    this.log(`Fuse ${power.seated.toUpperCase()} seated.`);
+    events.push({ type: "fuseSwapped", seated: power.seated });
+    if (restored) {
+      this.log("Power restored.");
+      events.push({ type: "powerRestored" });
+    }
+  }
+
+  private stepOthers(dt: number, input: NightInput, blind: boolean, events: SimEvent[]): void {
+    this.stepGemini(dt, input, blind, events);
+    this.stepClaude(dt, input, blind, events);
+    this.stepGrok(dt, input, blind, events);
+    this.stepWatcher("muse", dt, input, blind, events);
+    this.stepWatcher("nemotron", dt, input, blind, events);
+    this.stepInkling(dt, input, blind, events);
+    this.stepMercury(events);
+  }
+
+  private stepGemini(dt: number, input: NightInput, blind: boolean, events: SimEvent[]): void {
+    const schedule = this.config.gemini;
+    if (!schedule || !this.isActive("gemini")) return;
+    const prompts = this.state.prompts;
+    if (!prompts.gemini) {
+      if (this.state.elapsed >= prompts.nextGemini - EPS) this.openGemini(schedule, events);
+      return;
+    }
+    if (!blind && input.geminiMark) {
+      const correct = (input.geminiMark === "left") === prompts.gemini.realLeft;
+      prompts.gemini = null;
+      this.log(correct ? "Gemini marked. It steps back." : "Wrong figure marked.");
+      events.push({ type: "geminiResolved", correct });
+      if (correct) this.retreat("gemini", events);
+      else this.advance("gemini", events);
+      prompts.nextGemini = this.state.elapsed + this.rollGap(schedule);
+      return;
+    }
+    if (this.state.elapsed >= prompts.gemini.deadline - EPS) {
+      prompts.gemini = null;
+      this.log("Gemini window missed.");
+      events.push({ type: "geminiResolved", correct: false });
+      this.advance("gemini", events);
+      prompts.nextGemini = this.state.elapsed + this.rollGap(schedule);
+    }
+    void dt;
+  }
+
+  private openGemini(schedule: PromptSchedule, events: SimEvent[]): void {
+    const window = schedule.windowByHour[Math.min(this.state.hour, schedule.windowByHour.length - 1)];
+    const realLeft = this.rng() < 0.5;
+    this.state.prompts.gemini = { deadline: this.state.elapsed + window, realLeft };
+    this.log("Gemini doubled on CAM 04.");
+    events.push({ type: "geminiPrompt", realLeft, deadline: this.state.elapsed + window });
+  }
+
+  private stepClaude(dt: number, input: NightInput, blind: boolean, events: SimEvent[]): void {
+    const schedule = this.config.claude;
+    if (!schedule || !this.isActive("claude")) return;
+    const prompts = this.state.prompts;
+    if (this.state.gpt.contact) {
+      if (!prompts.claude) prompts.nextClaude = Math.max(prompts.nextClaude, this.state.elapsed + 1);
+      return;
+    }
+    if (!prompts.claude) {
+      if (this.state.elapsed >= prompts.nextClaude - EPS) {
+        const window = schedule.windowByHour[Math.min(this.state.hour, schedule.windowByHour.length - 1)];
+        prompts.claude = { deadline: this.state.elapsed + window };
+        this.log("Claude is on Comms.");
+        events.push({ type: "claudePrompt", deadline: prompts.claude.deadline });
+      }
+      return;
+    }
+    if (!blind && input.claudeChoice) {
+      const costly = input.claudeChoice === "costly";
+      prompts.claude = null;
+      this.log(costly ? "Claude accepted the costly answer." : "Claude rejected the answer.");
+      events.push({ type: "claudeResolved", costly });
+      if (costly) this.retreat("claude", events);
+      else this.advance("claude", events);
+      prompts.nextClaude = this.state.elapsed + this.rollGap(schedule);
+      return;
+    }
+    if (this.state.elapsed >= prompts.claude.deadline - EPS) {
+      prompts.claude = null;
+      this.log("Claude got silence.");
+      events.push({ type: "claudeResolved", costly: false });
+      this.advance("claude", events);
+      prompts.nextClaude = this.state.elapsed + this.rollGap(schedule);
+    }
+    void dt;
+  }
+
+  private stepGrok(dt: number, input: NightInput, blind: boolean, events: SimEvent[]): void {
+    const schedule = this.config.grok;
+    if (!schedule || !this.isActive("grok")) return;
+    const prompts = this.state.prompts;
+    const cams: NodeId[] = ["cell_gpt", "cell_gemini", "cell_claude", "spine", "airlock", "cell_muse"];
+    if (!prompts.grok) {
+      if (this.state.elapsed >= prompts.nextGrok - EPS) {
+        const window = schedule.windowByHour[Math.min(this.state.hour, schedule.windowByHour.length - 1)];
+        const camera = cams[Math.floor(this.rng() * cams.length)] ?? "spine";
+        prompts.grok = { deadline: this.state.elapsed + window, camera };
+        this.log(`Grok blacked out ${nodeLabel(camera)}.`);
+        events.push({ type: "grokBlackout", camera, deadline: prompts.grok.deadline });
+      }
+      return;
+    }
+    if (!blind && input.watched === prompts.grok.camera) {
+      prompts.grok = null;
+      this.log("Grok caught on the dead feed.");
+      events.push({ type: "grokResolved", caught: true });
+      this.retreat("grok", events);
+      prompts.nextGrok = this.state.elapsed + this.rollGap(schedule);
+      return;
+    }
+    if (this.state.elapsed >= prompts.grok.deadline - EPS) {
+      prompts.grok = null;
+      this.log("Grok moved during the outage.");
+      events.push({ type: "grokResolved", caught: false });
+      this.advance("grok", events);
+      prompts.nextGrok = this.state.elapsed + this.rollGap(schedule);
+    }
+    void dt;
+  }
+
+  private stepWatcher(agent: "muse" | "nemotron", dt: number, input: NightInput, blind: boolean, events: SimEvent[]): void {
+    const schedule = agent === "muse" ? this.config.muse : this.config.nemotron;
+    if (!schedule || !this.isActive(agent)) return;
+    const prompts = this.state.prompts;
+    const awayKey = agent === "muse" ? "museAway" : "nemoAway";
+    const watchKey = agent === "muse" ? "museWatch" : "nemoWatch";
+    const camera = homeCell(agent);
+    const watching = !blind && input.watched === camera;
+    if (watching) {
+      prompts[awayKey] = 0;
+      prompts[watchKey] += dt;
+      if (prompts[watchKey] >= schedule.hold - EPS) {
+        prompts[watchKey] = 0;
+        this.log(`${AGENT_NAMES[agent]} held on camera. It steps back.`);
+        this.retreat(agent, events);
+      }
+    } else {
+      prompts[watchKey] = 0;
+      prompts[awayKey] += dt;
+      if (prompts[awayKey] >= schedule.step - EPS) {
+        prompts[awayKey] = 0;
+        this.log(`${AGENT_NAMES[agent]} moved while unwatched.`);
+        this.advance(agent, events);
+      }
+    }
+  }
+
+  private stepInkling(dt: number, input: NightInput, blind: boolean, events: SimEvent[]): void {
+    const schedule = this.config.inkling;
+    if (!schedule || !this.isActive("inkling")) return;
+    const prompts = this.state.prompts;
+    if (!prompts.inkling) {
+      if (this.state.elapsed >= prompts.nextInkling - EPS) {
+        const window = schedule.windowByHour[Math.min(this.state.hour, schedule.windowByHour.length - 1)];
+        prompts.inkling = { deadline: this.state.elapsed + window };
+        this.log("Inkling forged a terminal prompt.");
+        events.push({ type: "inklingPrompt", deadline: prompts.inkling.deadline });
+      }
+      return;
+    }
+    if (!blind && input.obeyFake) {
+      prompts.inkling = null;
+      this.log("Forged prompt obeyed.");
+      events.push({ type: "inklingResolved", obeyed: true });
+      this.advance("inkling", events);
+      prompts.nextInkling = this.state.elapsed + this.rollGap(schedule);
+      return;
+    }
+    if (this.state.elapsed >= prompts.inkling.deadline - EPS) {
+      prompts.inkling = null;
+      this.log("Forged prompt ignored.");
+      events.push({ type: "inklingResolved", obeyed: false });
+      this.retreat("inkling", events);
+      prompts.nextInkling = this.state.elapsed + this.rollGap(schedule);
+    }
+    void dt;
+  }
+
+  private stepMercury(events: SimEvent[]): void {
+    if (!this.config.mercury) return;
+    if (this.state.elapsed < this.state.prompts.nextMercury - EPS) return;
+    this.state.prompts.nextMercury = this.state.elapsed + this.config.mercury.step;
+    this.log("Footsteps. Mercury is closer.");
+    this.advance("mercury", events);
+  }
+
+  private advance(agent: AgentId, events: SimEvent[]): void {
+    const from = this.state.locations[agent];
+    const to = towardOffice(from, agent);
+    if (to === "office" && this.state.seal.shut) {
+      this.log(`Airlock seal blocked ${AGENT_NAMES[agent]}.`);
+      events.push({ type: "entryBlocked", agent });
+      return;
+    }
+    if (to === from) return;
+    this.state.locations[agent] = to;
+    if (to !== "office") this.log(`${AGENT_NAMES[agent]} moved: ${nodeLabel(from)} → ${nodeLabel(to)}.`);
+    events.push({ type: "agentMoved", agent, from, to });
+  }
+
+  private retreat(agent: AgentId, events: SimEvent[]): void {
+    const from = this.state.locations[agent];
+    const to = awayFromOffice(from, agent);
+    if (to === from) return;
+    this.state.locations[agent] = to;
+    this.log(`${AGENT_NAMES[agent]} moved: ${nodeLabel(from)} → ${nodeLabel(to)}.`);
+    events.push({ type: "agentMoved", agent, from, to });
+  }
+
+  private rollGap(schedule: PromptSchedule): number {
+    const gaps = schedule.gapByHour;
+    const [min, max] = gaps[Math.min(this.state.hour, gaps.length - 1)];
+    return rangeFrom(this.rng, min, max);
+  }
+
+  private clearPrompts(): void {
+    const prompts = this.state.prompts;
+    prompts.gemini = null;
+    prompts.claude = null;
+    prompts.grok = null;
+    prompts.inkling = null;
   }
 
   private scheduleNextContact(): void {

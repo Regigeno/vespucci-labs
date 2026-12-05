@@ -18,7 +18,7 @@ export class GameOverScene implements Scene {
     outcome: NightOutcome,
   ) {
     this.amos = el("span", "go-amos-text");
-    const retry = el("button", "title-btn primary", ["Retry Night 1"]);
+    const retry = el("button", "title-btn primary", ["Retry night"]);
     retry.addEventListener("click", () => this.leave("retry"));
     const title = el("button", "title-btn", ["Title screen"]);
     title.addEventListener("click", () => this.leave("title"));

@@ -34,10 +34,16 @@ export interface OfficeViewState {
   onCall: boolean;
   contactOpen: boolean;
   terminalOpen: boolean;
+  blackout: boolean;
+  fuseA: number;
+  fuseB: number;
+  seated: "a" | "b";
 }
 
 export class OfficeView {
   readonly root: HTMLElement;
+  private facingBack = false;
+  private edgeDwell = 0;
   private readonly inner: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -57,8 +63,12 @@ export class OfficeView {
   private flickerValue = 0.95;
   private time = 0;
   private shake = 0;
+  private readonly fuseA: HTMLElement;
+  private readonly fuseB: HTMLElement;
+  private readonly fuseAFill: HTMLElement;
+  private readonly fuseBFill: HTMLElement;
 
-  constructor(onMonitor: () => void, onPhone: () => void) {
+  constructor(onMonitor: () => void, onPhone: () => void, onSwap: (which: "a" | "b") => void) {
     const sealUrl = getSealTextureDataUrl();
     this.shutter = el(
       "div",
@@ -91,6 +101,18 @@ export class OfficeView {
     this.canvas.height = INNER_H;
     this.ctx = this.canvas.getContext("2d")!;
 
+    this.fuseAFill = el("i", "fuse-fill");
+    this.fuseBFill = el("i", "fuse-fill");
+    this.fuseA = el("button", "fuse-slot", [el("span", "", ["FUSE A"]), this.fuseAFill], { "aria-label": "Seat fuse A" });
+    this.fuseB = el("button", "fuse-slot", [el("span", "", ["FUSE B"]), this.fuseBFill], { "aria-label": "Seat fuse B" });
+    this.fuseA.addEventListener("click", () => onSwap("a"));
+    this.fuseB.addEventListener("click", () => onSwap("b"));
+    const fuseWall = el("div", "fuse-wall", [
+      el("div", "fuse-kicker", ["STATION POWER"]),
+      el("p", "fuse-help", ["The seated fuse drains. The spare recharges. Turn back to the desk when you are done."]),
+      el("div", "fuse-row", [this.fuseA, this.fuseB]),
+    ]);
+
     this.inner = el("div", "office-inner", [
       this.canvas,
       this.tube,
@@ -105,7 +127,11 @@ export class OfficeView {
     this.inner.style.width = `${INNER_W}px`;
     this.inner.style.height = `${INNER_H}px`;
 
-    this.root = el("div", "office-view", [this.inner, el("div", "office-shade")]);
+    this.root = el("div", "office-view", [this.inner, fuseWall, el("div", "office-shade"), el("div", "office-blackout")]);
+  }
+
+  get rear(): boolean {
+    return this.facingBack;
   }
 
   /** Pointer position in stage pixels. */
@@ -131,10 +157,24 @@ export class OfficeView {
       const d = v - 0.5;
       return 0.5 + Math.sign(d) * Math.min(0.5, Math.max(0, Math.abs(d) - 0.08) * 1.25);
     };
-    if (!s.terminalOpen) {
+    if (!s.terminalOpen && !this.facingBack) {
       const k = Math.min(1, dt * 4);
       this.pan.x += (edge(this.target.x) - this.pan.x) * k;
       this.pan.y += (0.5 + (this.target.y - 0.5) * 0.6 - this.pan.y) * k;
+      const atEdge = this.pan.x < 0.02 || this.pan.x > 0.98;
+      this.edgeDwell = atEdge ? this.edgeDwell + dt : 0;
+      if (this.edgeDwell > 0.4) {
+        this.facingBack = true;
+        this.edgeDwell = 0;
+        this.pan.x = 0.5;
+      }
+    } else if (this.facingBack && !s.terminalOpen) {
+      const lookingCenter = this.target.x > 0.35 && this.target.x < 0.65;
+      this.edgeDwell = lookingCenter ? this.edgeDwell + dt : 0;
+      if (this.edgeDwell > 0.35) {
+        this.facingBack = false;
+        this.edgeDwell = 0;
+      }
     }
     this.shake = Math.max(0, this.shake - dt * 2.5);
     const sx = (Math.random() - 0.5) * 18 * this.shake;
@@ -172,5 +212,11 @@ export class OfficeView {
     this.phone.classList.toggle("ringing", s.ringing);
     this.phone.classList.toggle("live", s.onCall);
     this.monitor.classList.toggle("alert", s.contactOpen);
+    this.root.classList.toggle("rear", this.facingBack);
+    this.root.classList.toggle("blackout", s.blackout);
+    this.fuseAFill.style.height = `${s.fuseA}%`;
+    this.fuseBFill.style.height = `${s.fuseB}%`;
+    this.fuseA.classList.toggle("seated", s.seated === "a");
+    this.fuseB.classList.toggle("seated", s.seated === "b");
   }
 }

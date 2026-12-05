@@ -1,17 +1,14 @@
 import type { Game, Scene } from "../game";
 import { drawFacilityExterior } from "../gfx/rooms/exteriorScenes";
+import { SASHA_AFTER } from "../script/between";
 import { el } from "../ui/dom";
 import type { NightOutcome } from "./NightScene";
-
-const AUTO_RETURN = 14;
 const BG_W = 1280;
 const BG_H = 720;
 
 export class ShiftCompleteScene implements Scene {
   readonly root: HTMLElement;
   private t = 0;
-  private leaving = false;
-  private readonly countdown: HTMLElement;
   private readonly bgCtx: CanvasRenderingContext2D;
 
   constructor(
@@ -19,9 +16,19 @@ export class ShiftCompleteScene implements Scene {
     outcome: NightOutcome,
   ) {
     const stat = (value: string, label: string) => el("div", "sc-stat", [el("strong", "", [value]), el("span", "", [label])]);
-    this.countdown = el("span", "sc-countdown");
-    const back = el("button", "title-btn primary", ["Return to title"]);
-    back.addEventListener("click", () => this.leave());
+    const night = this.game.campaign.night;
+    const offer = night < 7 && this.game.campaign.streak;
+    const primary = el("button", "title-btn primary", [offer ? "Work overtime" : "Next night"]);
+    primary.addEventListener("click", () => {
+      this.game.audio.click();
+      if (offer) this.game.goOvertime(night as 1 | 2 | 3 | 4 | 5 | 6);
+      else this.game.advanceNight();
+    });
+    const skip = offer ? el("button", "title-btn", ["Clock out"]) : null;
+    skip?.addEventListener("click", () => {
+      this.game.audio.click();
+      this.game.skipOvertime();
+    });
 
     const bg = el("canvas", "sc-canvas") as HTMLCanvasElement;
     bg.width = BG_W;
@@ -33,48 +40,34 @@ export class ShiftCompleteScene implements Scene {
       el("div", "sc-bg", [bg]),
       el("div", "sc-shade"),
       el("div", "sc-card", [
-        el("div", "sc-kicker", ["Night 1 · 12:00 AM – 6:00 AM"]),
+        el("div", "sc-kicker", [`Night ${night} · 12:00 AM – 6:00 AM`]),
         el("h1", "sc-title", ["Shift complete"]),
-        el("p", "sc-quote", ["“Go home, Milo. Get some sleep. Same time tomorrow.”", el("cite", "", ["Amos Crawford"])]),
+        el("p", "sc-quote", [SASHA_AFTER[night] ?? "Same time tomorrow.", el("cite", "", ["Sasha Berkely"])]),
         el("div", "sc-stats", [
           stat(String(outcome.linksCompleted), "GPT links maintained"),
           stat(String(outcome.contactsMissed), "Calls missed"),
           stat(String(outcome.sealShuts), "Seal closures"),
           stat(`${outcome.peakHeat}%`, "Peak seal heat"),
         ]),
-        el("p", "sc-thanks", ["Thank you for playing the Vespucci Labs demo. Six nights remain on Milo's contract."]),
-        el("div", "sc-actions", [back, this.countdown]),
+        el("p", "sc-thanks", [
+          offer
+            ? `Ledger $${this.game.campaign.money}. Overtime pays extra. Skipping it ends the streak.`
+            : `Ledger $${this.game.campaign.money}. ${7 - night} night${7 - night === 1 ? "" : "s"} remain.`,
+        ]),
+        el("div", "sc-actions", skip ? [primary, skip] : [primary]),
       ]),
     ]);
-    this.onKey = this.onKey.bind(this);
   }
 
   enter(): void {
     this.game.audio.setRain(0.25, false, 4);
     this.game.audio.setHum(0, 2);
-    window.addEventListener("keydown", this.onKey);
   }
 
   update(dt: number): void {
     this.t += dt / this.game.params.speed;
     drawFacilityExterior(this.bgCtx, BG_W, BG_H, this.t, 1);
-    const left = Math.max(0, Math.ceil(AUTO_RETURN - this.t));
-    this.countdown.textContent = `Returning to title in ${left}s`;
-    if (this.t >= AUTO_RETURN) this.leave();
   }
 
-  exit(): void {
-    window.removeEventListener("keydown", this.onKey);
-  }
-
-  private onKey(e: KeyboardEvent): void {
-    if (e.key === "Enter" || e.key === "Escape" || e.key === " ") this.leave();
-  }
-
-  private leave(): void {
-    if (this.leaving) return;
-    this.leaving = true;
-    this.game.audio.click();
-    this.game.goTitle();
-  }
+  exit(): void {}
 }

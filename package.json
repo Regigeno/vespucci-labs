@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Vespucci Labs — Night 1 demo. A FNAF-style containment horror prototype.",
+  "description": "Vespucci Labs — seven-night containment beta.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
