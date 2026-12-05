@@ -13,6 +13,12 @@ npm test           # simulation + Amos director tests
 npm run build      # typecheck + production build into dist/
 ```
 
+## Deploying on Vercel
+
+Production deploys from `main`. Connect this repo in Vercel with the root directory and the production branch set to `main`. `vercel.json` tells Vercel to install with `npm ci`, build with `npm run build` (typecheck, then Vite), and publish `dist/`. Node 20 is pinned in `package.json` and `.node-version`.
+
+The site is a single page at the domain root. Hashed files under `/assets/` are cached for a year. `base` in `vite.config.ts` stays `./`, so the same build also works for the GitHub Pages workflow.
+
 All audio is synthesized at runtime with WebAudio; no audio files are needed.
 
 ## Controls
