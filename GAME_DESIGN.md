@@ -78,7 +78,7 @@ Monitoring Station 4 runs on two interchangeable fuses. Exactly one is seated.
 - From Night 6 on, Nemotron out of its cell adds about another 40% to the drain. That is the grid tax, separate from the extra seal heat and camera fog Nemotron also causes.
 - The spare refills from empty in about 90 seconds at normal game speed, slower than a panicked swap cycle. Seating it early brings the blackout back.
 
-The office has two facings. The front is the desk, the monitor, the phone, and Door B2-07. The fuse box is on the back wall. Pushing the look past either side stop turns Milo around to the fuses; pulling back turns him to the door. The swap is a click on the unseated fuse. While he faces the rear wall he cannot watch the door, raise the terminal, or hold a link.
+The office has two facings. The front is the desk, the monitor, the phone, and Door B2-07. The fuse box is on the back wall. A button on the right side of the station, or Q, turns Milo around to the fuses and back to the door. Looking around the desk does not turn him. The swap is a click on the unseated fuse. While he faces the rear wall he cannot watch the door, raise the terminal, or hold a link.
 
 At 0% on the seated fuse the station blacks out. Lights, cameras, and the terminal die, and a link cannot be held. Agents keep moving. The seal stays where it was: it does not heat, cool, open, or shut until power returns. The spare keeps charging, so the recovery is to wait, turn around, and seat it once it has charge.
 
