@@ -1,6 +1,6 @@
 # Vespucci Labs
 
-A FNAF-style containment horror game. You are Milo Hunter, 23, on a one-week contract as night operator at Vespucci Labs. Seven nights, six optional overtime shifts, and four endings. Amos Crawford stays on the phone. Story canon is in `LORE.md`. How the nights play is in `GAME_DESIGN.md`.
+A FNAF-style containment horror game. You are Milo Hunter, 23, on a one-week contract as night operator at Vespucci Labs. Seven nights, six optional overtime shifts, and four endings. Amos Crawford is on the phone for Night 1 only. Later nights open with a call from Sasha or a tape from the last operator. Story canon is in `LORE.md`. How the nights play is in `GAME_DESIGN.md`.
 
 The beta runs the full week: menu → rainy walk-up → Nights 1–7 (12 AM–6 AM, about six minutes each). Each night adds a resident, and earlier residents stay active. A saved week can be continued from the title.
 
@@ -49,3 +49,4 @@ All audio is synthesized at runtime with WebAudio; no audio files are needed.
 - `?start=title|cutscene|night` jumps straight to a scene.
 - `?speed=N` runs game time N× faster (max 60).
 - `?debug` exposes `window.__game` and `window.__night.debugState`.
+- `?intro=2` plays that night's opening scene. `?ot=1` opens an overtime room.

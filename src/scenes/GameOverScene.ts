@@ -4,6 +4,7 @@ import { el } from "../ui/dom";
 import { agentName, type NightOutcome } from "./NightScene";
 
 const AMOS_LINE = "Milo? ...Milo, can you hear me? Say something.";
+const TAPE_LINE = "The recorder clicks. Nobody upstairs picks up.";
 
 export class GameOverScene implements Scene {
   readonly root: HTMLElement;
@@ -12,12 +13,17 @@ export class GameOverScene implements Scene {
   private t = 0;
   private shown = 0;
   private leaving = false;
+  private readonly line: string;
+  private readonly speaker: "amos" | "tape";
 
   constructor(
     private readonly game: Game,
     outcome: NightOutcome,
   ) {
+    const firstNight = game.campaign.night <= 1;
     this.amos = el("span", "go-amos-text");
+    this.line = firstNight ? AMOS_LINE : TAPE_LINE;
+    this.speaker = firstNight ? "amos" : "tape";
     const retry = el("button", "title-btn primary", ["Retry night"]);
     retry.addEventListener("click", () => this.leave("retry"));
     const title = el("button", "title-btn", ["Title screen"]);
@@ -28,7 +34,7 @@ export class GameOverScene implements Scene {
       el("div", "go-content", [
         el("div", "go-title", ["SIGNAL LOST"], { "data-text": "SIGNAL LOST" }),
         el("p", "go-detail", [`${agentName(outcome.agent)} entered the office at ${outcome.clock}.`]),
-        el("p", "go-amos", [el("span", "go-amos-name", ["AMOS · PHONE"]), this.amos]),
+        el("p", "go-amos", [el("span", "go-amos-name", [game.campaign.night <= 1 ? "AMOS · PHONE" : "STATION RECORDER"]), this.amos]),
         el("div", "go-actions", [retry, title]),
         el("p", "go-tip", [
           outcome.contactsMissed > 0
@@ -51,10 +57,10 @@ export class GameOverScene implements Scene {
     const real = dt / this.game.params.speed;
     this.t += real;
     this.noise.draw(real, Math.max(0.35, 1 - this.t * 0.4));
-    if (this.t > 1.8 && this.shown < AMOS_LINE.length) {
-      if (this.shown === 0) this.game.audio.speak("amos", 3.2);
-      this.shown = Math.min(AMOS_LINE.length, this.shown + real * 26);
-      this.amos.textContent = AMOS_LINE.slice(0, Math.floor(this.shown));
+    if (this.t > 1.8 && this.shown < this.line.length) {
+      if (this.shown === 0) this.game.audio.speak(this.speaker, 3.2);
+      this.shown = Math.min(this.line.length, this.shown + real * 26);
+      this.amos.textContent = this.line.slice(0, Math.floor(this.shown));
     }
     this.root.classList.toggle("ready", this.t > 1.2);
   }

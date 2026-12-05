@@ -3,6 +3,7 @@ import { el } from "./ui/dom";
 import { SplashScene } from "./scenes/SplashScene";
 import { TitleScene } from "./scenes/TitleScene";
 import { CutsceneScene } from "./scenes/CutsceneScene";
+import { NightIntroScene } from "./scenes/NightIntroScene";
 import { NightScene, type NightOutcome } from "./scenes/NightScene";
 import { ShiftCompleteScene } from "./scenes/ShiftCompleteScene";
 import { GameOverScene } from "./scenes/GameOverScene";
@@ -26,6 +27,10 @@ export interface GameParams {
   /** Jump straight to a scene: title, cutscene, night. */
   start: "splash" | "title" | "cutscene" | "night";
   debug: boolean;
+  /** Open one overtime shift directly: ?ot=1 */
+  ot: 1 | 2 | 3 | 4 | 5 | 6 | null;
+  /** Play the pre-night scene: ?intro=2 */
+  intro: number | null;
 }
 
 const COMPLETE_KEY = "vespucci.night1.complete";
@@ -64,6 +69,17 @@ export class Game {
   }
 
   start(): void {
+    if (this.params.ot) {
+      this.audio.unlock();
+      this.goOvertime(this.params.ot);
+      return;
+    }
+    if (this.params.intro) {
+      this.audio.unlock();
+      this.campaign.night = this.params.intro;
+      this.goPrelude();
+      return;
+    }
     switch (this.params.start) {
       case "title":
         this.audio.unlock();
@@ -108,26 +124,40 @@ export class Game {
     this.transition(() => new NightScene(this, { night: this.campaign.night }), instant ? 0 : 0.8);
   }
 
+  /** Cutscene before the current campaign night. Night 1 is the walk to the door. */
+  goPrelude(): void {
+    if (this.campaign.night <= 1) this.goCutscene();
+    else this.transition(() => new NightIntroScene(this, { kind: "night", night: this.campaign.night }), 0.6);
+  }
+
   goDiffusion(): void {
-    this.transition(() => new NightScene(this, { night: 7, diffusion: true }), 0.8);
+    this.transition(() => new NightIntroScene(this, { kind: "diffusion" }), 0.6);
+  }
+
+  beginDiffusion(): void {
+    this.transition(() => new NightScene(this, { night: 7, diffusion: true }), 0.7);
   }
 
   goOvertime(id: 1 | 2 | 3 | 4 | 5 | 6): void {
-    if (id === 6) this.transition(() => new NightScene(this, { night: 6, extraHour: true }), 0.8);
-    else this.transition(() => new OvertimeScene(this, id), 0.6);
+    if (id === 6) this.transition(() => new NightIntroScene(this, { kind: "ot6" }), 0.45);
+    else this.transition(() => new OvertimeScene(this, id), 0.45);
+  }
+
+  beginExtraHour(): void {
+    this.transition(() => new NightScene(this, { night: 6, extraHour: true }), 0.6);
   }
 
   advanceNight(): void {
     this.campaign.night = Math.min(7, this.campaign.night + 1);
     this.persist();
-    this.goNight();
+    this.goPrelude();
   }
 
   skipOvertime(): void {
     this.campaign.streak = false;
     this.campaign.night = Math.min(7, this.campaign.night + 1);
     this.persist();
-    this.goNight(true);
+    this.goPrelude();
   }
 
   finishOvertime(id: number): void {
@@ -137,7 +167,7 @@ export class Game {
     }
     this.campaign.night = Math.min(7, id + 1);
     this.persist();
-    this.goNight(true);
+    this.goPrelude();
   }
 
   goShiftComplete(outcome: NightOutcome): void {
@@ -233,5 +263,17 @@ function readParams(): GameParams {
     speed: Number.isFinite(speed) && speed > 0 ? Math.min(speed, 60) : 1,
     start: start === "title" || start === "cutscene" || start === "night" ? start : "splash",
     debug: q.has("debug"),
+    ot: otParam(q.get("ot")),
+    intro: introParam(q.get("intro")),
   };
+}
+
+function otParam(raw: string | null): 1 | 2 | 3 | 4 | 5 | 6 | null {
+  const n = Number(raw);
+  return n === 1 || n === 2 || n === 3 || n === 4 || n === 5 || n === 6 ? n : null;
+}
+
+function introParam(raw: string | null): number | null {
+  const n = Number(raw);
+  return n >= 2 && n <= 7 ? n : null;
 }

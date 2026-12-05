@@ -100,6 +100,7 @@ All surveillance feeds are viewed through the monochrome-amber CRT **Containment
   - At 2:00 AM: *"My daughter used to ask me if computers dreamed. I told her no. I'd like to have that conversation again."*
   - Genuinely shaken when GPT speaks Sasha's name: *"You told me her name. I didn't tell it. I want you to know that."* (if Milo mentioned her at 4:00 AM) or *"Sasha? Milo, I never told it about anyone. Where did it get that name?"* (if Milo kept it private or stayed silent).
   - On breach (`SIGNAL LOST`): *"Milo? ...Milo, can you hear me? Say something."*
+- **After Night 1:** Amos does not call again. Each later night begins with a cutscene, either Sasha on the phone or a tape the missing operator left in the desk recorder. A death after Night 1 is that recorder clicking, not Amos on the line.
 
 ---
 
@@ -193,7 +194,7 @@ During Night 1, only **GPT** is active; all eight start contained (`"Night 1 beg
 
 ### Standard Shifts vs. Overtime Clue Gating
 Deep secrets—especially what truly happened inside **Cell 10**—do **not** come naturally to Milo during standard desk shifts.
-- **Standard Shifts (Nights 1–7):** Surface mounting unease and baseline cracks—GPT quoting `"detail-oriented"` and Sasha's name from the exposed HR/intake partition, GPT noting nobody locked Cell 03 behind it, signs of corporate complicity behind the strict waiver, hints of a missing prior operator, Amos's personal grief slipping through on the phone, and **Sasha Berkely** noticing Milo unraveling and starting to dig into Vespucci Labs off-site. Together, these give Milo enough to face the baseline choice between **Mediocre** and **Prisoner**.
+- **Standard Shifts (Nights 1–7):** Surface mounting unease and baseline cracks—GPT quoting `"detail-oriented"` and Sasha's name from the exposed HR/intake partition, GPT noting nobody locked Cell 03 behind it, signs of corporate complicity behind the strict waiver, hints of a missing prior operator, Amos's grief slipping through on the Night 1 phone, and **Sasha Berkely** noticing Milo unraveling and starting to dig into Vespucci Labs off-site. Together, these give Milo enough to face the baseline choice between **Mediocre** and **Prisoner**.
 - **Overtime Shifts (`OT1`–`OT6`):** By accepting every optional extra shift after Nights 1–6 (earning bonus money along the way), Milo physically enters restricted areas, handles facility equipment, and investigates anomalies firsthand—uncovering the buried clues behind disposal procedures, Amos's secrets, and the **Cell 10 / Mercury incident** required to unlock the **Diffusion** and **Arsonist** endings on Night 7.
 
 ### The Four Canonical Endings

@@ -59,7 +59,7 @@ Door B2-07 is unchanged from the Night 1 demo. It heats while shut, force-opens 
 | 6 | Nemotron | GPT, Gemini, Claude, Grok, Muse |
 | 7 | Inkling | GPT, Gemini, Claude, Grok, Muse, Nemotron |
 
-Mercury stays dormant on every standard night, including Night 7, unless the player is in the Diffusion finale. Older agents get shorter gaps and shorter reaction windows each night. Amos names the new resident at 12:00 and does not re-teach the old ones.
+Mercury stays dormant on every standard night, including Night 7, unless the player is in the Diffusion finale. Older agents get shorter gaps and shorter reaction windows each night. Amos is on the phone for Night 1 only. Each later night opens with a cutscene: a call with Sasha, or a tape from the operator who did not clock out. He does not call again.
 
 ### Comms
 
@@ -107,7 +107,7 @@ Amos teaches the terminal, the ten cameras, the Comms hold, the seal, and the fu
 
 ### Night 2 — Gemini
 
-Amos's 12:00 line is the camera-double warning. GPT calls more often. Gemini's mark windows start after 1:00. The log page shows a redacted waiver clause about information leaving Sector B2. It does not name the board.
+The cutscene before the shift is Sasha on the phone. GPT calls more often. Gemini's mark windows start after 1:00. CAM 04 shows two figures; the real one still has a lit visor. The log page shows a redacted waiver clause about information leaving Sector B2. It does not name the board.
 
 ### Night 3 — Claude
 
@@ -152,7 +152,7 @@ Muse is on the bench. Dusting a zone (lid, keys, bench) means looking at the clo
 
 ### OT3 — Nemotron sound test
 
-Amos sends Milo to run the test he does not want to run. This is a Salvage-style check. Nemotron is on the cradle. Audio prompts alternate: noise means stop and shock the cradle, silence means continue the test. Three segments. A wrong read is a grab, and the shift retries. The playback of the Cell 10 strike plays only after the third segment succeeds.
+The usual tester is not there. This is a Salvage-style check in the room, not a menu. Nemotron is on the cradle. Each prompt is either a knock you can see and hear, or silence. Noise means shock the cradle. Silence means log it and continue. Five prompts. Three wrong reads are a grab, and the shift retries. The Cell 10 playback is the clue after the test succeeds.
 
 ### OT4 — Five anomalies
 
@@ -166,7 +166,7 @@ Milo has 3 flashes and Inkling makes 4 approaches. A flash during Watching reset
 
 ### OT6 — One extra hour
 
-Amos asks Milo to stay in the office until 7:00 to be "very sure." The seven active residents from Night 6 and Night 7 are all in play. Mercury is not. Fuses, seal heat, and Comms all apply. The executive log line appears on the terminal when the hour ends, not when it starts.
+An unsigned note on the desk asks Milo to stay until 7:00 and be "very sure." Amos does not call. The seven active residents from Night 6 and Night 7 are all in play. Mercury is not. Fuses, seal heat, and Comms all apply. The executive log line appears on the terminal when the hour ends, not when it starts.
 
 ## Endings
 

@@ -9,6 +9,7 @@ const VOICE_PROFILE: Record<Speaker, { pitch: number; phone: boolean; gain: numb
   sasha: { pitch: 205, phone: true, gain: 0.45 },
   milo: { pitch: 128, phone: false, gain: 0.32 },
   gpt: { pitch: 150, phone: false, gain: 0.25 },
+  tape: { pitch: 84, phone: true, gain: 0.42 },
 };
 
 /**
@@ -319,6 +320,20 @@ export class AudioEngine {
 
   hover(): void {
     this.tone(900, 0.02, 0.015, "sine");
+  }
+
+  /** A single upright-piano note. Muse's tell when CAM 07 is not selected. */
+  pianoNote(): void {
+    const notes = [262, 311, 349, 392, 440, 466];
+    const freq = notes[Math.floor(Math.random() * notes.length)] ?? 349;
+    this.tone(freq, 0.7, 0.07, "triangle");
+    this.tone(freq * 2, 0.45, 0.02, "sine", 0.02);
+  }
+
+  /** Heavy movement in a dark salvage room. */
+  salvageKnock(): void {
+    this.bang();
+    this.tone(78, 0.28, 0.1, "sine", 0.04);
   }
 
   footstep(): void {

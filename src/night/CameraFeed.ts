@@ -26,6 +26,9 @@ export class CameraFeed {
 
   private activeCamera: CameraDef | null = null;
   private presentAgents: AgentId[] = [];
+  private geminiDouble: { realLeft: boolean } | null = null;
+  private forcedDead = false;
+  private fog = 0;
   private variants = new Map<AgentId, PoseVariant>();
   private staticTime = 0;
   private sweep = Math.random() * 10;
@@ -74,6 +77,13 @@ export class CameraFeed {
     if (cut) this.staticTime = Math.max(this.staticTime, 0.28);
   }
 
+  /** Live camera tricks: Gemini's double, Grok's dead feed, Nemotron's fog. */
+  configure(opts: { gemini: { realLeft: boolean } | null; dead: boolean; fog: number }): void {
+    this.geminiDouble = opts.gemini;
+    this.forcedDead = opts.dead;
+    this.fog = opts.fog;
+  }
+
   /** Signal disturbance, e.g. when something moves through this camera's view. */
   disturb(seconds: number): void {
     this.staticTime = Math.max(this.staticTime, seconds);
@@ -87,10 +97,14 @@ export class CameraFeed {
     const sy = noSignal ? 0 : Math.cos(this.sweep * 0.11) * 0.8;
     this.canvas.style.transform = `scale(1.1) translate(${sx}%, ${sy}%)`;
 
-    if (noSignal) {
+    if (noSignal || this.forcedDead) {
       this.drawNoSignal();
     } else {
       this.drawScene(tension);
+      if (this.fog > 0) {
+        this.ctx.fillStyle = `rgba(214, 220, 224, ${Math.min(0.72, this.fog)})`;
+        this.ctx.fillRect(0, 0, FEED_W, FEED_H);
+      }
     }
 
     this.staticTime = Math.max(0, this.staticTime - dt);
@@ -135,10 +149,13 @@ export class CameraFeed {
       drawCellBackdrop(ctx, cam.node as CellId, FEED_W, FEED_H, roomState);
     }
 
+    const doubled = Boolean(this.geminiDouble && cam.node === "cell_gemini");
+    const shown = doubled ? this.presentAgents.filter((agent) => agent !== "gemini") : this.presentAgents;
+
     // 2. Animated animatronic sprites in their room-specific FNAF-1 pose
-    const count = this.presentAgents.length;
+    const count = shown.length;
     for (let i = 0; i < count; i++) {
-      const agent = this.presentAgents[i];
+      const agent = shown[i];
       const anchor = cameraAnchorFor(zone, agent, i, count, FEED_W, FEED_H);
       const variant = this.variants.get(agent) ?? "standard";
       drawAgentSprite(ctx, agent, anchor, {
@@ -148,6 +165,29 @@ export class CameraFeed {
         tension,
         flicker,
       });
+    }
+
+    if (doubled && this.geminiDouble) {
+      const pose = {
+        time: this.time,
+        pose: "cell" as const,
+        variant: "standard" as const,
+        tension: 0.4,
+        flicker,
+      };
+      drawAgentSprite(ctx, "gemini", { x: FEED_W * 0.32, y: FEED_H * 0.86, scale: 1.05 }, { ...pose, unlit: !this.geminiDouble.realLeft });
+      drawAgentSprite(ctx, "gemini", { x: FEED_W * 0.68, y: FEED_H * 0.86, scale: 1.05 }, {
+        ...pose,
+        variant: "alt",
+        unlit: this.geminiDouble.realLeft,
+      });
+      ctx.save();
+      ctx.font = "700 22px sans-serif";
+      ctx.fillStyle = "#e7eef2";
+      ctx.textAlign = "center";
+      ctx.fillText("LEFT", FEED_W * 0.32, 52);
+      ctx.fillText("RIGHT", FEED_W * 0.68, 52);
+      ctx.restore();
     }
 
     // 3. Foreground occlusion (glass mullions, foreground racks, airlock beacon wash, surface grain)

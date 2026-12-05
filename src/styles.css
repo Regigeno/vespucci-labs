@@ -1423,9 +1423,14 @@ button {
   text-shadow: none;
 }
 
-.cam-room.flagged:not(.selected) {
+.cam-room.flagged:not(.selected),
+.cam-room.dead:not(.selected),
+.cam-room.doubled:not(.selected) {
   border-color: var(--alert);
   animation: flag 0.8s steps(2) infinite;
+}
+.cam-room.doubled:not(.selected) {
+  border-color: #7be3ff;
 }
 
 @keyframes flag {
@@ -2572,6 +2577,7 @@ button {
   color: #e9e4d8;
   position: relative;
   cursor: pointer;
+  overflow: hidden;
 }
 .fuse-slot.seated {
   border-color: #d7c27a;
@@ -2583,6 +2589,7 @@ button {
   right: 18px;
   bottom: 18px;
   height: 40%;
+  max-height: calc(100% - 64px);
   background: linear-gradient(#f0d78c, #8a6230);
 }
 .office-view.blackout .office-blackout {
@@ -2594,14 +2601,50 @@ button {
 .night-prompts {
   position: absolute;
   left: 50%;
-  bottom: 132px;
+  bottom: 118px;
   transform: translateX(-50%);
-  z-index: 6;
+  z-index: 22;
   display: none;
-  width: min(720px, 80%);
+  width: min(820px, 86%);
   padding: 16px 18px;
-  background: rgba(8, 7, 6, 0.88);
+  background: rgba(8, 7, 6, 0.92);
   border: 1px solid rgba(215, 194, 122, 0.35);
+}
+.gemini-figures {
+  display: block;
+  width: 100%;
+  height: 210px;
+  background: #12161b;
+  margin-bottom: 8px;
+}
+.night-prompts.forged {
+  border-color: rgba(186, 120, 255, 0.75);
+  animation: forged 0.16s steps(2) infinite;
+}
+@keyframes forged {
+  0%,
+  100% {
+    transform: translateX(-50%);
+  }
+  50% {
+    transform: translateX(calc(-50% + 3px));
+  }
+}
+.mech-hint {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 108px;
+  transform: translateX(-50%);
+  z-index: 22;
+  padding: 8px 16px;
+  background: rgba(8, 10, 12, 0.82);
+  border-left: 3px solid #7be3ff;
+  letter-spacing: 0.08em;
+  font-size: 14px;
+}
+.mech-hint.show {
+  display: block;
 }
 .night-prompts.show {
   display: block;
@@ -2687,7 +2730,6 @@ button {
 .night.ending-dawn .turn-button {
   display: none;
 }
-.overtime,
 .choice-scene,
 .ending-scene {
   display: flex;
@@ -2697,6 +2739,64 @@ button {
   padding: 80px 100px;
   background: #100e0c;
   color: #e9e4d8;
+}
+.overtime {
+  background: #050403;
+  color: #e9e4d8;
+}
+.ot-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ot-hud {
+  position: absolute;
+  left: 36px;
+  top: 28px;
+  z-index: 2;
+  max-width: 760px;
+  text-shadow: 0 2px 8px #000;
+}
+.ot-quit {
+  position: absolute;
+  right: 28px;
+  top: 28px;
+  z-index: 3;
+}
+.overtime .ot-actions {
+  position: absolute;
+  left: 36px;
+  bottom: 36px;
+  z-index: 3;
+}
+.ot-shock {
+  background: #6d1d16;
+}
+.intro-backdrop {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 40%, rgba(70, 60, 40, 0.25), transparent 55%),
+    #07080a;
+}
+.intro-mark {
+  position: absolute;
+  left: 80px;
+  bottom: 160px;
+  width: 220px;
+  height: 80px;
+  border: 1px solid rgba(215, 194, 122, 0.35);
+}
+.intro-mark.tape {
+  background: repeating-linear-gradient(90deg, #1a140e 0 14px, #2a2118 14px 18px);
+}
+.intro-mark.call {
+  border-radius: 40px;
+  background: #14181c;
+}
+.intro-mark.note {
+  background: #e6d7b8;
 }
 .ot-kicker {
   letter-spacing: 0.18em;
