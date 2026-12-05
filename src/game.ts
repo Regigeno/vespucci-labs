@@ -6,6 +6,10 @@ import { CutsceneScene } from "./scenes/CutsceneScene";
 import { NightScene, type NightOutcome } from "./scenes/NightScene";
 import { ShiftCompleteScene } from "./scenes/ShiftCompleteScene";
 import { GameOverScene } from "./scenes/GameOverScene";
+import { OvertimeScene } from "./scenes/OvertimeScene";
+import { ChoiceScene } from "./scenes/ChoiceScene";
+import { EndingScene, type EndingId } from "./scenes/EndingScene";
+import { NIGHT_PAY, OT_PAY, clearCampaign, loadCampaign, newCampaign, saveCampaign, type Campaign } from "./sim/campaign";
 
 import { STAGE_H, STAGE_W } from "./constants";
 
@@ -30,6 +34,7 @@ export class Game {
   readonly stage: HTMLElement;
   readonly audio = new AudioEngine();
   readonly params: GameParams;
+  campaign: Campaign;
   private readonly fade: HTMLElement;
   private scene: Scene | null = null;
   private last = performance.now();
@@ -37,6 +42,7 @@ export class Game {
 
   constructor(container: HTMLElement) {
     this.params = readParams();
+    this.campaign = loadCampaign() ?? newCampaign();
     this.stage = el("div", "stage");
     this.fade = el("div", "stage-fade");
     this.stage.append(this.fade);
@@ -92,17 +98,73 @@ export class Game {
     this.transition(() => new CutsceneScene(this), instant ? 0 : 1.6);
   }
 
+  beginCampaign(): void {
+    this.campaign = newCampaign();
+    clearCampaign();
+    this.goCutscene();
+  }
+
   goNight(instant = false): void {
-    this.transition(() => new NightScene(this), instant ? 0 : 0.8);
+    this.transition(() => new NightScene(this, { night: this.campaign.night }), instant ? 0 : 0.8);
+  }
+
+  goDiffusion(): void {
+    this.transition(() => new NightScene(this, { night: 7, diffusion: true }), 0.8);
+  }
+
+  goOvertime(id: 1 | 2 | 3 | 4 | 5 | 6): void {
+    if (id === 6) this.transition(() => new NightScene(this, { night: 6, extraHour: true }), 0.8);
+    else this.transition(() => new OvertimeScene(this, id), 0.6);
+  }
+
+  advanceNight(): void {
+    this.campaign.night = Math.min(7, this.campaign.night + 1);
+    this.persist();
+    this.goNight();
+  }
+
+  skipOvertime(): void {
+    this.campaign.streak = false;
+    this.campaign.night = Math.min(7, this.campaign.night + 1);
+    this.persist();
+    this.goNight(true);
+  }
+
+  finishOvertime(id: number): void {
+    if (!this.campaign.cleared.includes(id)) {
+      this.campaign.cleared.push(id);
+      this.campaign.money += OT_PAY;
+    }
+    this.campaign.night = Math.min(7, id + 1);
+    this.persist();
+    this.goNight(true);
   }
 
   goShiftComplete(outcome: NightOutcome): void {
-    try {
-      localStorage.setItem(COMPLETE_KEY, "1");
-    } catch {
-      // storage unavailable; the badge is cosmetic
+    this.campaign.money += NIGHT_PAY;
+    if (this.campaign.night === 1) {
+      try {
+        localStorage.setItem(COMPLETE_KEY, "1");
+      } catch {
+        // storage unavailable; the badge is cosmetic
+      }
     }
+    this.persist();
     this.transition(() => new ShiftCompleteScene(this, outcome), 2);
+  }
+
+  goChoice(): void {
+    this.campaign.money += NIGHT_PAY;
+    this.persist();
+    this.transition(() => new ChoiceScene(this), 1.2);
+  }
+
+  goEnding(kind: EndingId): void {
+    if (kind === "arsonist") this.campaign.money += NIGHT_PAY;
+    const shown = this.campaign.money;
+    clearCampaign();
+    this.campaign = newCampaign();
+    this.transition(() => new EndingScene(this, kind, shown), 1.2);
   }
 
   goGameOver(outcome: NightOutcome): void {
@@ -116,6 +178,10 @@ export class Game {
       x: ((clientX - rect.left) / rect.width) * STAGE_W,
       y: ((clientY - rect.top) / rect.height) * STAGE_H,
     };
+  }
+
+  private persist(): void {
+    saveCampaign(this.campaign);
   }
 
   private transition(make: () => Scene, seconds: number): void {

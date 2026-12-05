@@ -77,6 +77,40 @@ export interface LogEntry {
   text: string;
 }
 
+export interface FuseState {
+  a: number;
+  b: number;
+  seated: "a" | "b";
+  blackout: boolean;
+}
+
+export interface GeminiPrompt {
+  deadline: number;
+  /** The real Gemini is the left figure when true. */
+  realLeft: boolean;
+}
+
+export interface TimedPrompt {
+  deadline: number;
+  camera?: NodeId;
+}
+
+export interface PromptState {
+  gemini: GeminiPrompt | null;
+  nextGemini: number;
+  claude: TimedPrompt | null;
+  nextClaude: number;
+  grok: TimedPrompt | null;
+  nextGrok: number;
+  inkling: TimedPrompt | null;
+  nextInkling: number;
+  museAway: number;
+  museWatch: number;
+  nemoAway: number;
+  nemoWatch: number;
+  nextMercury: number;
+}
+
 export interface NightState {
   phase: NightPhase;
   elapsed: number;
@@ -84,6 +118,8 @@ export interface NightState {
   seal: SealState;
   locations: Record<AgentId, NodeId>;
   gpt: GptState;
+  power: FuseState | null;
+  prompts: PromptState;
   breachedBy: AgentId | null;
   log: LogEntry[];
 }
@@ -93,6 +129,20 @@ export interface NightInput {
   holdLink: boolean;
   /** One-shot seal command for this tick. */
   sealCommand: "shut" | "open" | null;
+  /** Terminal is raised. Increases fuse drain. */
+  terminalUp?: boolean;
+  /** Player is turned around to the fuse wall. */
+  facingBack?: boolean;
+  /** One-shot: seat the spare fuse. Ignored unless facing the fuse wall. */
+  swapFuse?: boolean;
+  /** Camera the player is actually looking at, if the terminal is up on Cameras. */
+  watched?: NodeId | null;
+  /** One-shot mark on Gemini's double. */
+  geminiMark?: "left" | "right" | null;
+  /** One-shot answer to Claude. */
+  claudeChoice?: "costly" | "selfish" | null;
+  /** One-shot: the player obeyed Inkling's forged prompt. */
+  obeyFake?: boolean;
 }
 
 export type SimEvent =
@@ -106,8 +156,19 @@ export type SimEvent =
   | { type: "entryBlocked"; agent: AgentId }
   | { type: "sealShut" }
   | { type: "sealOpened" }
-  | { type: "sealRejected"; reason: "forcedOpen" | "linkActive" }
+  | { type: "sealRejected"; reason: "forcedOpen" | "linkActive" | "blackout" }
   | { type: "sealForcedOpen" }
+  | { type: "blackout" }
+  | { type: "powerRestored" }
+  | { type: "fuseSwapped"; seated: "a" | "b" }
+  | { type: "geminiPrompt"; realLeft: boolean; deadline: number }
+  | { type: "geminiResolved"; correct: boolean }
+  | { type: "claudePrompt"; deadline: number }
+  | { type: "claudeResolved"; costly: boolean }
+  | { type: "grokBlackout"; camera: NodeId; deadline: number }
+  | { type: "grokResolved"; caught: boolean }
+  | { type: "inklingPrompt"; deadline: number }
+  | { type: "inklingResolved"; obeyed: boolean }
   | { type: "sealRelockable" }
   | { type: "heatWarning" }
   | { type: "breach"; agent: AgentId }

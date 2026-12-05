@@ -2533,3 +2533,134 @@ button {
   background: rgba(0, 0, 0, 0.6);
   padding: 6px 12px;
 }
+
+.fuse-wall,
+.office-blackout {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+.office-view.rear .fuse-wall {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+  padding: 80px 120px;
+  background:
+    radial-gradient(circle at 50% 40%, rgba(80, 70, 48, 0.35), transparent 55%),
+    #14120e;
+  z-index: 4;
+}
+.fuse-kicker {
+  letter-spacing: 0.22em;
+  font-size: 13px;
+  color: #d7c27a;
+}
+.fuse-help {
+  max-width: 520px;
+  color: rgba(233, 228, 216, 0.7);
+}
+.fuse-row {
+  display: flex;
+  gap: 24px;
+}
+.fuse-slot {
+  width: 160px;
+  height: 280px;
+  border: 1px solid rgba(215, 194, 122, 0.4);
+  background: #0c0b09;
+  color: #e9e4d8;
+  position: relative;
+  cursor: pointer;
+}
+.fuse-slot.seated {
+  border-color: #d7c27a;
+  box-shadow: inset 0 0 24px rgba(215, 194, 122, 0.35);
+}
+.fuse-fill {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 18px;
+  height: 40%;
+  background: linear-gradient(#f0d78c, #8a6230);
+}
+.office-view.blackout .office-blackout {
+  display: block;
+  background: rgba(0, 0, 0, 0.72);
+  pointer-events: none;
+  z-index: 3;
+}
+.night-prompts {
+  position: absolute;
+  left: 50%;
+  bottom: 132px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: none;
+  width: min(720px, 80%);
+  padding: 16px 18px;
+  background: rgba(8, 7, 6, 0.88);
+  border: 1px solid rgba(215, 194, 122, 0.35);
+}
+.night-prompts.show {
+  display: block;
+}
+.prompt-copy {
+  margin: 0 0 10px;
+}
+.prompt-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.prompt-btn,
+.fire-button {
+  border: 1px solid rgba(215, 194, 122, 0.5);
+  background: #1a1612;
+  color: #e9e4d8;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+.fire-button {
+  display: none;
+  position: absolute;
+  right: 36px;
+  bottom: 36px;
+  z-index: 7;
+  background: #6d1d16;
+}
+.fire-button.show {
+  display: block;
+}
+.overtime,
+.choice-scene,
+.ending-scene {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: 80px 100px;
+  background: #100e0c;
+  color: #e9e4d8;
+}
+.ot-kicker {
+  letter-spacing: 0.18em;
+  color: #d7c27a;
+  font-size: 13px;
+}
+.ot-title {
+  margin: 0;
+  font-weight: 500;
+}
+.ot-status,
+.ot-clue {
+  max-width: 760px;
+  line-height: 1.45;
+}
+.ot-stage,
+.ot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}

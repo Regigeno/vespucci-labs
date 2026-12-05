@@ -99,7 +99,14 @@ const TUTORIAL: TutorialStep[] = [
     kind: "line",
     line: amos("t-heat", "But the seal heats up while it's shut. At a hundred percent it forces itself open, and it won't lock again until it cools below forty."),
   },
-  { kind: "line", line: amos("t-job", "That's the job. Answer GPT. Watch the cameras. Use the seal when you mean it. I'll be right here.") },
+  {
+    kind: "line",
+    line: amos(
+      "t-fuses",
+      "Two fuses run the desk. One drains while you work, the other recharges on the back wall. Look hard to either side and you'll turn around. Seat the spare before the lights die.",
+    ),
+  },
+  { kind: "line", line: amos("t-job", "That's the job. Answer GPT. Watch the cameras. Use the seal when you mean it. Swap the fuses. I'll be right here.") },
   {
     kind: "line",
     line: amos("t-check", "You still with me, Milo?", {
@@ -182,6 +189,13 @@ export class AmosDirector {
     if (this.call !== "ringing") return;
     this.call = "connected";
     this.gap = 0.4;
+  }
+
+  /** Nights after the first start with Amos already on the line and the tutorial skipped. */
+  greet(id: string, text: string): void {
+    this.call = "connected";
+    this.tutorialIndex = TUTORIAL.length;
+    this.enqueue(amos(id, text), 2);
   }
 
   choose(choiceId: string): void {

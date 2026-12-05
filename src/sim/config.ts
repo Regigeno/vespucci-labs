@@ -1,3 +1,29 @@
+import type { AgentId } from "./types";
+
+export interface PowerConfig {
+  /** Charge lost per second while the desk is powered, terminal down, seal open. */
+  baseDrain: number;
+  terminalBonus: number;
+  sealBonus: number;
+  nemotronBonus: number;
+  /** Charge gained per second by the unseated fuse. */
+  recharge: number;
+}
+
+export interface PromptSchedule {
+  firstAt: number;
+  gapByHour: ReadonlyArray<readonly [number, number]>;
+  windowByHour: readonly number[];
+}
+
+export interface WatchSchedule {
+  /** Seconds of not watching before the agent steps forward. */
+  step: number;
+  /** Seconds of watching before the agent steps back. */
+  hold: number;
+  heatMultiplier?: number;
+}
+
 export interface NightConfig {
   seed: number;
   secondsPerHour: number;
@@ -17,6 +43,22 @@ export interface NightConfig {
     relockBelow: number;
     warnAt: number;
   };
+  /** 1–7. Defaults to 1. */
+  night?: number;
+  /** Agents allowed to leave their cells. Defaults to GPT only. */
+  active?: readonly AgentId[];
+  power?: PowerConfig;
+  gemini?: PromptSchedule;
+  claude?: PromptSchedule;
+  grok?: PromptSchedule;
+  muse?: WatchSchedule;
+  nemotron?: WatchSchedule;
+  inkling?: PromptSchedule;
+  /** Present only on the Diffusion finale. */
+  mercury?: { step: number };
+  clockOffsetHours?: number;
+  dawnLog?: string;
+  openingLog?: string;
 }
 
 /**
