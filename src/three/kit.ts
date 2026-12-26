@@ -184,13 +184,17 @@ export function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, p
   return m;
 }
 
-/** Frees geometry and any material that is not in the shared cache. */
+/** Frees geometry, and any material or texture that is not in the shared cache. */
 export function disposeTree(root: THREE.Object3D): void {
   root.traverse((node) => {
     const m = node as THREE.Mesh;
     if (!m.geometry && !(node as THREE.Sprite).isSprite) return;
     if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
     const list = Array.isArray(m.material) ? m.material : [m.material];
-    for (const material of list) if (material && !material.userData.shared) material.dispose();
+    for (const material of list as Array<THREE.Material & { map?: THREE.Texture | null; emissiveMap?: THREE.Texture | null }>) {
+      if (!material || material.userData.shared) continue;
+      for (const texture of [material.map, material.emissiveMap]) if (texture && !texture.userData.shared) texture.dispose();
+      material.dispose();
+    }
   });
 }

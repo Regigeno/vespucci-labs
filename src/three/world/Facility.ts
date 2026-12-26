@@ -1,9 +1,10 @@
 import * as THREE from "three";
-import { clamp, valueNoise } from "../../gfx/palette";
+import { valueNoise } from "../../gfx/palette";
 import { ROSTER, homeCell, type AgentId, type CellId, type NodeId } from "../../sim/types";
-import { createAgent, placeFace, type AgentModel, type AgentPose, type PoseVariant } from "../agents";
+import { createAgent, type AgentModel, type AgentPose, type PoseVariant } from "../agents";
 import { deg, type V3 } from "../kit";
 import { LightRig, type LightPreset } from "../lights";
+import { lunge } from "../lunge";
 import { makeCamera } from "../View3D";
 import { Office, type OfficeState } from "./office";
 import { buildAirlock, buildCell, buildSpine, cellFrame, type Animated } from "./rooms";
@@ -337,30 +338,7 @@ export class Facility {
   scare(id: AgentId, t: number, camera: THREE.PerspectiveCamera, dt: number): void {
     for (const [other, model] of this.agents) model.root.visible = other === id;
     this.twin.root.visible = false;
-    const model = this.agent(id);
-    if (t <= dt * 1.5) model.setPose("jumpscare", "standard", true);
-    model.root.rotation.y = Math.atan2(camera.position.x - 1.5, camera.position.z + 0.4);
-    const rush = clamp(t / 0.16, 0, 1);
-    const reach = id === "nemotron" ? 0.72 : id === "grok" ? 0.62 : 0.5;
-    camera.getWorldDirection(DIR);
-    P.copy(camera.position).addScaledVector(DIR, 2.4 + (reach - 2.4) * rush * rush - Math.min(0.1, t * 0.05));
-    P.y -= 0.02;
-    model.update(dt, { time: this.time + t, tension: 1, lookAt: camera.position });
-    placeFace(model, P);
-    const strobe = Math.sin(t * 52) > 0 ? 1 : 0.4;
-    const [a, b, c] = this.lights.points;
-    this.lights.dim(0.02, 0, 0.35);
-    this.lights.key.position.copy(camera.position).add(V.set(0.5, 0.8, 0.3));
-    this.lights.key.target.position.copy(P);
-    this.lights.key.color.set("#ffe2cf");
-    this.lights.key.intensity = 7 * strobe;
-    a.position.copy(P).add(V.set(-1.1, 0.2, -0.2));
-    b.position.copy(P).add(V.set(1.1, 0.5, -0.3));
-    c.position.copy(camera.position).add(V.set(0, -0.5, 0));
-    for (const light of [a, b, c]) light.color.set("#ff2614");
-    a.intensity = 6 * strobe;
-    b.intensity = 6 * strobe;
-    c.intensity = 0.5 * strobe;
+    lunge(this.agent(id), this.lights, camera, t, dt, this.time + t);
   }
 }
 
@@ -372,8 +350,6 @@ function aim(cam: THREE.PerspectiveCamera, fov: number, pos: V3, look: V3): void
 }
 
 const P = new THREE.Vector3();
-const V = new THREE.Vector3();
-const DIR = new THREE.Vector3();
 const LENS = new THREE.Vector3();
 const M4 = new THREE.Matrix4();
 const TO_OFFICE = new THREE.Vector3(...EYE);

@@ -143,6 +143,7 @@ export function surface(kind: TextureKind): THREE.Texture | null {
   if (cached !== undefined) return cached;
   const texture = canvasTexture(TEXTURE_SIZE[kind], TEXTURE_SIZE[kind], PAINT[kind]);
   if (texture) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  if (texture) texture.userData.shared = true;
   textures.set(kind, texture);
   return texture;
 }
@@ -255,6 +256,7 @@ export function glowTexture(): THREE.Texture | null {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
   });
+  if (texture) texture.userData.shared = true;
   textures.set("glow", texture);
   return texture;
 }

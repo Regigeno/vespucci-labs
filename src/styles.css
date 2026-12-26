@@ -2180,15 +2180,6 @@ button {
   top: 28px;
   z-index: 3;
 }
-.overtime .ot-actions {
-  position: absolute;
-  left: 36px;
-  bottom: 36px;
-  z-index: 3;
-}
-.ot-shock {
-  background: #6d1d16;
-}
 .ot-kicker {
   letter-spacing: 0.18em;
   color: #d7c27a;
@@ -2354,4 +2345,55 @@ button {
 .ending-scene .ot-status {
   max-width: 600px;
   font-size: 19px;
+}
+
+.ot-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.72), transparent 26%), radial-gradient(ellipse at 50% 55%, transparent 55%, rgba(0, 0, 0, 0.6));
+  transition: background-color 0.5s;
+}
+
+.overtime.cleared .ot-shade {
+  background-color: rgba(4, 3, 2, 0.4);
+}
+
+.overtime.lost .ot-shade {
+  background-color: rgba(4, 0, 0, 0.72);
+}
+
+.overtime .ot-title {
+  font-size: 34px;
+  font-weight: 300;
+}
+
+.overtime .ot-hud,
+.overtime .ot-status,
+.overtime .ot-clue {
+  max-width: 1080px;
+}
+
+.overtime .ot-status {
+  margin: 8px 0;
+  font-size: 19px;
+}
+
+.ot-spot span {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  white-space: nowrap;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  color: rgba(233, 228, 216, 0.88);
+  background: rgba(5, 6, 8, 0.6);
+  border-radius: 4px;
+}
+
+.ot-spot-flash span {
+  top: auto;
+  bottom: 12px;
 }
