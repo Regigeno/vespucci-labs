@@ -1,5 +1,5 @@
 import { ROSTER, type AgentId, type NodeId } from "../sim/types";
-import type { CameraZone } from "../gfx/sprites/types";
+import type { CameraZone } from "../three/agents/types";
 
 export interface CameraDef {
   node: Exclude<NodeId, "office">;
@@ -28,7 +28,7 @@ export function cameraFor(node: NodeId): CameraDef | undefined {
   return CAMERAS.find((c) => c.node === node);
 }
 
-/** Maps any camera node to the FNAF-style pose zone rendered by agent sprites. */
+/** Which set of poses a camera node calls for. */
 export function cameraZone(node: Exclude<NodeId, "office">): CameraZone {
   if (node === "airlock") return "airlock";
   if (node === "spine") return "spine";

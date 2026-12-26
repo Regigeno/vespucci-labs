@@ -4,7 +4,7 @@ import {
   drawHazardStripes,
   drawLightCone,
   drawSurfaceGrain,
-} from "../palette";
+} from "../palette2d";
 import type { RoomRenderState } from "./cellRoom";
 
 /**

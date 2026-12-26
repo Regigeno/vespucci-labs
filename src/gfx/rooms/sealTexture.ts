@@ -1,4 +1,4 @@
-import { drawHazardStripes, drawSurfaceGrain } from "../palette";
+import { drawHazardStripes, drawSurfaceGrain } from "../palette2d";
 
 let cachedSealUrl: string | null = null;
 

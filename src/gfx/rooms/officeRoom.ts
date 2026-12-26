@@ -6,7 +6,7 @@ import {
   drawSurfaceGrain,
   hash1,
   roundRect,
-} from "../palette";
+} from "../palette2d";
 
 export const OFFICE_W = 1904;
 export const OFFICE_H = 1071;

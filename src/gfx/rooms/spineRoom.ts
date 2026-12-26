@@ -1,4 +1,4 @@
-import { PALETTE, drawGlow, drawSurfaceGrain, hash1 } from "../palette";
+import { PALETTE, drawGlow, drawSurfaceGrain, hash1 } from "../palette2d";
 import type { RoomRenderState } from "./cellRoom";
 
 /**

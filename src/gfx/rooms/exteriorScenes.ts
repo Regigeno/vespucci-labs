@@ -5,7 +5,7 @@ import {
   drawSurfaceGrain,
   hash1,
   roundRect,
-} from "../palette";
+} from "../palette2d";
 
 /**
  * Stylized 2D Canvas renderers for Vespucci Labs' exterior & cutscene scenes:

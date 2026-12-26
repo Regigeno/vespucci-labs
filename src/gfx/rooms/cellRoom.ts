@@ -6,7 +6,7 @@ import {
   drawSurfaceGrain,
   hash1,
   roundRect,
-} from "../palette";
+} from "../palette2d";
 
 export interface RoomRenderState {
   time: number;

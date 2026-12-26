@@ -1,4 +1,4 @@
-import { PALETTE, clamp, drawContactShadow, drawGlow, hash1, roundRect } from "../../palette";
+import { PALETTE, clamp, drawContactShadow, drawGlow, hash1, roundRect } from "../../palette2d";
 import { ALL_SPRITE_POSES, breathCycle, twitchImpulse, type AgentSprite, type SpriteAnchor, type SpriteState } from "../types";
 
 /**

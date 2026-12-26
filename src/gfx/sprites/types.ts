@@ -1,5 +1,5 @@
 import type { AgentId } from "../../sim/types";
-import { hash1 } from "../palette";
+import { hash1 } from "../palette2d";
 
 /** Distinct camera room archetypes; each animatronic has a unique pose per zone. */
 export type CameraZone = "cell" | "spine" | "airlock";
