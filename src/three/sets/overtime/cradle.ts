@@ -240,4 +240,9 @@ export class CradleRoom extends OvertimeRoom {
     }
     p.needsUpdate = true;
   }
+
+  dispose(): void {
+    super.dispose();
+    this.trace?.dispose();
+  }
 }
