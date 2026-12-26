@@ -7,13 +7,13 @@ import { RoomSet } from "./RoomSet";
 export function buildPrison(shadowSize: number): RoomSet {
   const set = new RoomSet(
     {
-      sky: "#8fa0aa", ground: "#22211f", ambient: 0.75,
+      sky: "#8fa0aa", ground: "#22211f", ambient: 0.95,
       key: { pos: [1.5, 4.7, -6], target: [-0.35, 0, 1.2], color: "#cfe0ee", power: 900, angle: 0.3, soft: 0.35 },
       points: [
         { pos: [0.4, 2.5, 2.8], color: "#ffd9a6", power: 9, range: 9 },
         { pos: [-0.5, 2.5, -1.2], color: "#9db4c2", power: 3.4, range: 6 },
       ],
-      fog: "#07090a", fogDensity: 0.05, exposure: 1.1, env: 0.25,
+      fog: "#07090a", fogDensity: 0.05, exposure: 1.6, env: 0.3,
     },
     44, [0.5, 1.55, 3.6], [0, 1.15, -1], shadowSize,
   );
