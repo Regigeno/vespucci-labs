@@ -7,7 +7,7 @@ import { createAgent, type AgentModel } from "../../agents";
 import type { V3 } from "../../kit";
 import type { LightPreset } from "../../lights";
 import { lunge } from "../../lunge";
-import type { View3D } from "../../View3D";
+import { pickRay, type View3D } from "../../View3D";
 import { RoomSet } from "../RoomSet";
 
 export interface OvertimeInput {
@@ -105,14 +105,11 @@ export abstract class OvertimeRoom extends RoomSet {
 
   /** Is the pointer over this object? */
   protected over(object: THREE.Object3D, input: OvertimeInput): THREE.Intersection | null {
-    RAY.setFromCamera(P.set((input.x / STAGE_W) * 2 - 1, 1 - (input.y / STAGE_H) * 2), this.camera);
-    return RAY.intersectObject(object, true)[0] ?? null;
+    return pickRay(input.x, input.y, this.camera).intersectObject(object, true)[0] ?? null;
   }
 }
 
 const V = new THREE.Vector3();
-const P = new THREE.Vector2();
-const RAY = new THREE.Raycaster();
 
 /** An invisible box that only exists to be clicked. */
 export function clickBox(w: number, h: number, d: number, pos: V3): THREE.Mesh {

@@ -135,7 +135,7 @@ export class BayRoom extends OvertimeRoom {
     const won = shift.result === "won";
     this.raised += ((this.reading || won ? 1 : 0) - this.raised) * damp(9, dt);
     const r = this.raised;
-    this.board.position.set(lerp(REST.pos[0], -0.03, r), lerp(REST.pos[1], 1.13, r), lerp(REST.pos[2], 0.79, r));
+    this.board.position.set(lerp(REST.pos[0], -0.03, r), lerp(REST.pos[1], won ? 1.21 : 1.13, r), lerp(REST.pos[2], 0.79, r));
     this.board.rotation.set(lerp(REST.tilt, -0.42, r), 0, lerp(REST.turn, 0.03, r));
     this.write();
 

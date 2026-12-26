@@ -413,11 +413,6 @@ export class Office {
     this.root.add(plate);
   }
 
-  /** True once the shutter has fully dropped. */
-  get sealed(): boolean {
-    return this.shut > 0.98;
-  }
-
   update(dt: number, s: OfficeState): void {
     const target = s.sealShut ? 1 : 0;
     this.shut = clamp(this.shut + Math.sign(target - this.shut) * dt * (s.sealShut ? 2.6 : 1.5), 0, 1);

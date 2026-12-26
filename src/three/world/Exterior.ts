@@ -12,7 +12,6 @@ const WALL = -21;
 const LEFT = -7;
 const RIGHT = 27;
 
-export const SIDE_DOOR: V3 = [0, 1.55, WALL];
 export const CAR: V3 = [-6.4, 0, -6.6];
 
 export type Weather = "storm" | "dawn" | "fire";

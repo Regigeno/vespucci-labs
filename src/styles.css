@@ -2359,6 +2359,14 @@ button {
   background-color: rgba(4, 3, 2, 0.4);
 }
 
+.overtime.cleared .ot-quit {
+  display: none;
+}
+
+.overtime .ot-clue {
+  font-size: 18px;
+}
+
 .overtime.lost .ot-shade {
   background-color: rgba(4, 0, 0, 0.72);
 }

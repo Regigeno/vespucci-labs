@@ -103,6 +103,10 @@ class GrokAgent implements AgentModel {
     this.setPose("cell");
   }
 
+  private get atGlass(): boolean {
+    return this.pose === "airlock" || this.pose === "lean";
+  }
+
   setPose(pose: AgentPose, variant: PoseVariant = "standard"): void {
     this.pose = pose;
     this.variant = variant;
@@ -110,7 +114,8 @@ class GrokAgent implements AgentModel {
     this.desk.visible = pose === "cell";
     this.cart.visible = pose !== "cell" && !scare;
     this.arms.forEach((a) => (a.visible = scare));
-    this.tv.position.set(0, pose === "cell" ? 0.765 : scare ? 1.1 : 0.992, 0);
+    // At the airlock it has slid to the front of the cart, face down toward the glass.
+    this.tv.position.set(0, pose === "cell" ? 0.765 : scare ? 1.1 : this.atGlass ? 1.03 : 0.992, this.atGlass ? 0.12 : 0);
     this.drawnAt = -1;
   }
 
@@ -133,13 +138,13 @@ class GrokAgent implements AgentModel {
     this.gaze.y += (pitch - this.gaze.y) * k;
     const tilt = this.variant === "alt" ? 0.16 : 0;
     const buzz = scare ? 0.08 : 0.004 + tension * 0.012;
-    this.tv.rotation.set(this.gaze.y, this.gaze.x, tilt + Math.sin(time * 41) * buzz);
+    this.tv.rotation.set(this.gaze.y + (this.atGlass ? 0.14 : 0), this.gaze.x, tilt + Math.sin(time * 41) * buzz);
     if (this.cart.visible) this.wheels.forEach((w, i) => (w.rotation.y = Math.sin(time * 0.7 + i) * 0.2));
     if (scare) this.arms.forEach((a, i) => a.rotation.set(-1.5 + Math.sin(time * 31 + i) * 0.18, 0, (i === 0 ? 1 : -1) * 0.34));
 
     if (time - this.drawnAt > (scare ? 0.05 : 0.12) || time < this.drawnAt) {
       this.drawnAt = time;
-      const mood: Mood = scare ? "scream" : tension > 0.7 ? "grin" : this.variant === "alt" ? "wink" : "smile";
+      const mood: Mood = scare ? "scream" : tension > 0.7 || this.atGlass ? "grin" : this.variant === "alt" ? "wink" : "smile";
       const canvas = this.texture?.image as HTMLCanvasElement | undefined;
       const ctx = canvas?.getContext("2d");
       if (ctx && this.texture) {
