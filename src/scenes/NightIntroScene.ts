@@ -1,9 +1,9 @@
 import type { Game, Scene } from "../game";
-import { RainLayer } from "../fx/Rain";
-import { STAGE_H, STAGE_W } from "../constants";
+import { NoiseLayer } from "../fx/Noise";
 import { diffusionIntro, introFor, overtimeNote, type IntroScript } from "../script/intros";
 import { SPEAKER_NAMES, lineDuration } from "../script/dialogue";
 import { el } from "../ui/dom";
+import { IntroFilm } from "./IntroFilm";
 
 export type IntroRequest = { kind: "night"; night: number } | { kind: "diffusion" } | { kind: "ot6" };
 
@@ -14,7 +14,9 @@ export type IntroRequest = { kind: "night"; night: number } | { kind: "diffusion
 export class NightIntroScene implements Scene {
   readonly root: HTMLElement;
   private readonly script: IntroScript;
-  private readonly rain: RainLayer | null;
+  private readonly film: IntroFilm;
+  private readonly noise = new NoiseLayer(320, 180, "intro-noise");
+  private readonly feed: HTMLElement;
   private readonly subtitle: HTMLElement;
   private readonly subtitleName: HTMLElement;
   private readonly subtitleText: HTMLElement;
@@ -54,11 +56,10 @@ export class NightIntroScene implements Scene {
     ]);
     this.skipRing = el("div", "skip-hint", [el("span", "skip-fill"), "Hold Space to skip"]);
     this.blackout = el("div", "cs-blackout");
-    this.rain = this.script.kind === "call" ? new RainLayer({ width: STAGE_W, height: STAGE_H, density: 420, wind: 0.08, lens: true, horizon: 0.7 }) : null;
-    const backdrop = el("div", "intro-backdrop", [el("div", `intro-mark ${this.script.kind}`)]);
+    this.film = new IntroFilm(game, request.kind === "night" ? request.night : request.kind);
+    this.feed = el("div", "intro-feed", [this.noise.canvas, el("span", "intro-feed-code")]);
     this.root = el("div", `scene cutscene intro intro-${this.script.kind}`, [
-      backdrop,
-      this.rain?.canvas ?? false,
+      this.feed,
       el("div", "cs-grade"),
       el("div", "letterbox top"),
       el("div", "letterbox bottom"),
@@ -77,6 +78,7 @@ export class NightIntroScene implements Scene {
     else this.game.audio.setRain(0, true, 0.4);
     this.game.audio.setHum(this.script.kind === "tape" ? 0.35 : 0.1, 1);
     if (this.script.kind === "tape") this.game.audio.staticBurst(0.4, 0.08);
+    this.film.start();
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
   }
@@ -92,8 +94,13 @@ export class NightIntroScene implements Scene {
     this.t += dt;
     this.updateSkip(dt);
     this.updateDialogue();
-    this.rain?.update(dt);
-    this.rain?.draw();
+    const feed = this.film.update(this.t, dt, this.subtitle.classList.contains("show"));
+    this.feed.classList.toggle("on", feed !== null);
+    if (feed) {
+      this.noise.draw(dt, feed.noise);
+      if (this.feed.lastChild!.textContent !== feed.label) this.feed.lastChild!.textContent = feed.label;
+    }
+    if (this.t > 3.4) this.card.classList.remove("show");
     if (this.t >= this.script.end) this.finish();
   }
 

@@ -13,6 +13,9 @@ import { EndingScene, type EndingId } from "./scenes/EndingScene";
 import { NIGHT_PAY, OT_PAY, clearCampaign, loadCampaign, newCampaign, saveCampaign, type Campaign } from "./sim/campaign";
 
 import { STAGE_H, STAGE_W } from "./constants";
+import { View3D } from "./three/View3D";
+import { Exterior } from "./three/world/Exterior";
+import { Facility } from "./three/world/Facility";
 
 export interface Scene {
   readonly root: HTMLElement;
@@ -31,6 +34,8 @@ export interface GameParams {
   ot: 1 | 2 | 3 | 4 | 5 | 6 | null;
   /** Play the pre-night scene: ?intro=2 */
   intro: number | null;
+  /** Fixed render resolution, 0.2 to 1. Normally it adapts to the frame rate. */
+  quality: number | null;
 }
 
 const COMPLETE_KEY = "vespucci.night1.complete";
@@ -39,7 +44,10 @@ export class Game {
   readonly stage: HTMLElement;
   readonly audio = new AudioEngine();
   readonly params: GameParams;
+  readonly view: View3D;
   campaign: Campaign;
+  private facilityWorld: Facility | null = null;
+  private exteriorWorld: Exterior | null = null;
   private readonly fade: HTMLElement;
   private scene: Scene | null = null;
   private last = performance.now();
@@ -50,7 +58,11 @@ export class Game {
     this.campaign = loadCampaign() ?? newCampaign();
     this.stage = el("div", "stage");
     this.fade = el("div", "stage-fade");
-    this.stage.append(this.fade);
+    this.view = new View3D(this.params.quality);
+    this.stage.append(this.view.canvas, this.fade);
+    if (!this.view.supported) {
+      this.stage.append(el("div", "no-webgl", ["Vespucci Labs needs WebGL 2. Turn on hardware acceleration, or try another browser."]));
+    }
     container.append(this.stage);
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -96,6 +108,18 @@ export class Game {
       default:
         this.setScene(new SplashScene(this));
     }
+  }
+
+  /** Sector B2. Built on first use and kept, so later nights start at once. */
+  get facility(): Facility {
+    this.facilityWorld ??= new Facility(this.view.lowPower ? 512 : 1024);
+    return this.facilityWorld;
+  }
+
+  /** The lot and the building, for the title and the story scenes. */
+  get exterior(): Exterior {
+    this.exteriorWorld ??= new Exterior(this.view.lowPower ? 512 : 1024);
+    return this.exteriorWorld;
   }
 
   get nightOneComplete(): boolean {
@@ -241,7 +265,9 @@ export class Game {
   }
 
   private loop(now: number): void {
-    const real = Math.min(0.1, (now - this.last) / 1000);
+    const frame = (now - this.last) / 1000;
+    const real = Math.min(0.1, frame);
+    this.view.tune(frame);
     this.last = now;
     const dt = real * this.params.speed;
     this.audio.update(real);
@@ -252,6 +278,7 @@ export class Game {
   private resize(): void {
     const scale = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
     this.stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    this.view.setStageScale(scale);
   }
 }
 
@@ -265,12 +292,18 @@ function readParams(): GameParams {
     debug: q.has("debug"),
     ot: otParam(q.get("ot")),
     intro: introParam(q.get("intro")),
+    quality: qualityParam(q.get("quality")),
   };
 }
 
 function otParam(raw: string | null): 1 | 2 | 3 | 4 | 5 | 6 | null {
   const n = Number(raw);
   return n === 1 || n === 2 || n === 3 || n === 4 || n === 5 || n === 6 ? n : null;
+}
+
+function qualityParam(raw: string | null): number | null {
+  const n = Number(raw);
+  return raw !== null && n > 0 ? Math.min(1, Math.max(0.2, n)) : null;
 }
 
 function introParam(raw: string | null): number | null {

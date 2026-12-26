@@ -1,132 +1,69 @@
+import * as THREE from "three";
 import { STAGE_H, STAGE_W } from "../constants";
-import { OFFICE_H, OFFICE_W, OfficeRoomRenderer } from "../gfx/rooms/officeRoom";
-import { getSealTextureDataUrl } from "../gfx/rooms/sealTexture";
+import { clamp, damp } from "../gfx/palette";
+import { stageRect } from "../three/View3D";
+import { EYE, EYE_FOV, type Facility } from "../three/world/Facility";
+import type { OfficeState } from "../three/world/office";
 import { el } from "../ui/dom";
 
-/** Inner office canvas is wider than the stage so the player can look around. */
-const INNER_W = OFFICE_W;
-const INNER_H = OFFICE_H;
-const PAN_X = INNER_W - STAGE_W;
-const PAN_Y = INNER_H - STAGE_H;
+const DESK_YAW = 9;
+const DESK_PITCH = -4.5;
+const TURN_SECONDS = 0.6;
 
-/** Hotspots in percentages of the office canvas. */
-const SPOTS = {
-  monitor: { left: 35.2, top: 47.4, width: 13.9, height: 20.8 },
-  phone: { left: 7.0, top: 66.5, width: 18, height: 21 },
-  doorway: { left: 64.2, top: 21, width: 17.6, height: 68.4 },
-  lampOpen: { left: 92.3, top: 43.8 },
-  lampShut: { left: 92.1, top: 36.9 },
-  lampAirlock: { left: 92.98, top: 23.6 },
-  tube: { left: 47.4, top: 0, width: 25, height: 8.4 },
-};
-
-const pct = (r: { left: number; top: number; width?: number; height?: number }): string =>
-  `left:${r.left}%;top:${r.top}%;` + (r.width !== undefined ? `width:${r.width}%;height:${r.height}%;` : "");
-
-export interface OfficeViewState {
-  elapsed: number;
-  secondsPerHour: number;
-  sealShut: boolean;
-  forcedOpen: boolean;
-  heat: number;
-  gptInAirlock: boolean;
-  ringing: boolean;
-  onCall: boolean;
-  contactOpen: boolean;
+export interface OfficeViewState extends Omit<OfficeState, "time" | "tube"> {
   terminalOpen: boolean;
-  blackout: boolean;
-  fuseA: number;
-  fuseB: number;
-  seated: "a" | "b";
 }
 
+/** The player's eyes at the desk. Moves the camera and keeps the clickable hotspots over the 3D props. */
 export class OfficeView {
   readonly root: HTMLElement;
   private facingBack = false;
-  private readonly inner: HTMLElement;
-  private readonly canvas: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D;
-  private readonly renderer = new OfficeRoomRenderer();
-  private readonly shutter: HTMLElement;
-  private readonly presence: HTMLElement;
-  private readonly tube: HTMLElement;
-  private readonly lampOpen: HTMLElement;
-  private readonly lampShut: HTMLElement;
-  private readonly lampAirlock: HTMLElement;
-  private readonly phone: HTMLElement;
-  private readonly monitor: HTMLElement;
-  private readonly heatGlow: HTMLElement;
-  private target = { x: 0.5, y: 0.5 };
-  private pan = { x: 0.5, y: 0.5 };
-  private flickerTimer = 2;
-  private flickerValue = 0.95;
+  private readonly monitor: HTMLButtonElement;
+  private readonly phone: HTMLButtonElement;
+  private readonly fuseA: HTMLButtonElement;
+  private readonly fuseB: HTMLButtonElement;
+  private readonly readA = el("span", "fuse-read");
+  private readonly readB = el("span", "fuse-read");
+  private readonly look2 = { x: 0, y: 0 };
+  private readonly target = { x: 0, y: 0 };
+  private turn = 0;
+  private lean = 0;
+  private flickerIn = 2;
+  private tube = 0.95;
   private time = 0;
   private shake = 0;
-  private readonly fuseA: HTMLElement;
-  private readonly fuseB: HTMLElement;
-  private readonly fuseAFill: HTMLElement;
-  private readonly fuseBFill: HTMLElement;
+  private lightsOutAt: number | null = null;
 
-  constructor(onMonitor: () => void, onPhone: () => void, onSwap: (which: "a" | "b") => void) {
-    const sealUrl = getSealTextureDataUrl();
-    this.shutter = el(
-      "div",
-      "seal-shutter",
-      [el("div", "seal-shutter-face")],
-      sealUrl ? { style: `background-image:url(${sealUrl})` } : {},
-    );
-    this.presence = el("div", "presence", [el("div", "presence-ring")]);
-    this.heatGlow = el("div", "seal-heat-glow");
-    const doorway = el("div", "office-doorway", [this.presence, this.shutter, this.heatGlow], { style: pct(SPOTS.doorway) });
-
-    this.tube = el("div", "office-tube", [], { style: pct(SPOTS.tube) });
-    this.lampOpen = el("div", "office-lamp green", [], { style: pct(SPOTS.lampOpen) });
-    this.lampShut = el("div", "office-lamp red", [], { style: pct(SPOTS.lampShut) });
-    this.lampAirlock = el("div", "office-lamp beacon", [], { style: pct(SPOTS.lampAirlock) });
-
-    this.monitor = el("button", "office-monitor", [
-      el("span", "office-monitor-text", ["TERMINAL", el("br"), "click to access"]),
-    ], { style: pct(SPOTS.monitor), "aria-label": "Raise terminal" });
+  constructor(
+    private readonly facility: Facility,
+    onMonitor: () => void,
+    onPhone: () => void,
+    onSwap: (which: "a" | "b") => void,
+  ) {
+    this.camera.fov = EYE_FOV;
+    this.camera.updateProjectionMatrix();
+    facility.office.recorder.visible = false;
+    facility.office.note.visible = false;
+    this.monitor = el("button", "hotspot office-monitor", [], { "aria-label": "Raise terminal" });
     this.monitor.addEventListener("click", onMonitor);
-
-    this.phone = el("button", "office-phone", [el("span", "office-phone-hint", ["E · answer"])], {
-      style: pct(SPOTS.phone),
-      "aria-label": "Answer phone",
-    });
+    this.phone = el("button", "hotspot office-phone", [el("span", "office-phone-hint", ["E · answer"])], { "aria-label": "Answer phone" });
     this.phone.addEventListener("click", onPhone);
-
-    this.canvas = el("canvas", "office-bg") as HTMLCanvasElement;
-    this.canvas.width = INNER_W;
-    this.canvas.height = INNER_H;
-    this.ctx = this.canvas.getContext("2d")!;
-
-    this.fuseAFill = el("i", "fuse-fill");
-    this.fuseBFill = el("i", "fuse-fill");
-    this.fuseA = el("button", "fuse-slot", [el("span", "", ["FUSE A"]), this.fuseAFill], { "aria-label": "Seat fuse A" });
-    this.fuseB = el("button", "fuse-slot", [el("span", "", ["FUSE B"]), this.fuseBFill], { "aria-label": "Seat fuse B" });
+    this.fuseA = el("button", "hotspot fuse-slot", [this.readA], { "aria-label": "Seat fuse A" });
+    this.fuseB = el("button", "hotspot fuse-slot", [this.readB], { "aria-label": "Seat fuse B" });
     this.fuseA.addEventListener("click", () => onSwap("a"));
     this.fuseB.addEventListener("click", () => onSwap("b"));
-    const fuseWall = el("div", "fuse-wall", [
-      el("div", "fuse-kicker", ["STATION POWER"]),
-      el("p", "fuse-help", ["The seated fuse drains. The spare recharges. The button on the right turns you back to the desk."]),
-      el("div", "fuse-row", [this.fuseA, this.fuseB]),
-    ]);
-
-    this.inner = el("div", "office-inner", [
-      this.canvas,
-      this.tube,
-      doorway,
-      this.lampOpen,
-      this.lampShut,
-      this.lampAirlock,
+    this.root = el("div", "office-view", [
       this.monitor,
       this.phone,
-      el("div", "office-dust"),
+      this.fuseA,
+      this.fuseB,
+      el("p", "fuse-help", ["The seated fuse drains. The spare recharges. Click the spare to seat it."]),
+      el("div", "office-shade"),
     ]);
-    this.inner.style.width = `${INNER_W}px`;
-    this.inner.style.height = `${INNER_H}px`;
+  }
 
-    this.root = el("div", "office-view", [this.inner, fuseWall, el("div", "office-shade"), el("div", "office-blackout")]);
+  get camera(): THREE.PerspectiveCamera {
+    return this.facility.eye;
   }
 
   get rear(): boolean {
@@ -136,81 +73,87 @@ export class OfficeView {
   /** Face the fuse wall, or the desk. Looking around the office does not do this. */
   toggleRear(): void {
     this.facingBack = !this.facingBack;
-    if (!this.facingBack) {
-      this.pan = { x: 0.5, y: 0.5 };
-      this.target = { x: 0.5, y: 0.5 };
-    }
   }
 
   /** Pointer position in stage pixels. */
   look(x: number, y: number): void {
-    this.target = { x: Math.min(1, Math.max(0, x / STAGE_W)), y: Math.min(1, Math.max(0, y / STAGE_H)) };
+    this.target.x = clamp((x / STAGE_W) * 2 - 1, -1, 1);
+    this.target.y = clamp((y / STAGE_H) * 2 - 1, -1, 1);
   }
 
   bump(strength = 1): void {
     this.shake = Math.max(this.shake, strength);
   }
 
-  /** Stage-space point at the monitor, for the zoom-into-terminal transition. */
-  monitorOrigin(): string {
-    const cx = ((SPOTS.monitor.left + SPOTS.monitor.width / 2) / 100) * INNER_W - this.pan.x * PAN_X;
-    const cy = ((SPOTS.monitor.top + SPOTS.monitor.height / 2) / 100) * INNER_H - this.pan.y * PAN_Y;
-    return `${cx}px ${cy}px`;
+  /** The breach: lamps stutter out, and whatever is in the room gets closer each time they come back. */
+  lightsOut(): void {
+    this.lightsOutAt = this.time;
+    this.facingBack = false;
   }
 
   update(dt: number, s: OfficeViewState): void {
     this.time += dt;
-    const edge = (v: number) => {
-      // Dead zone in the middle; looking toward an edge pans further.
-      const d = v - 0.5;
-      return 0.5 + Math.sign(d) * Math.min(0.5, Math.max(0, Math.abs(d) - 0.08) * 1.25);
-    };
-    if (!s.terminalOpen && !this.facingBack) {
-      const k = Math.min(1, dt * 4);
-      this.pan.x += (edge(this.target.x) - this.pan.x) * k;
-      this.pan.y += (0.5 + (this.target.y - 0.5) * 0.6 - this.pan.y) * k;
-    }
+    this.flicker(dt);
+    this.turn = clamp(this.turn + (dt / TURN_SECONDS) * (this.facingBack ? 1 : -1), 0, 1);
+    this.lean += ((s.terminalOpen ? 1 : 0) - this.lean) * damp(9, dt);
+    const k = damp(5, dt);
+    this.look2.x += (this.target.x - this.look2.x) * k;
+    this.look2.y += (this.target.y - this.look2.y) * k;
     this.shake = Math.max(0, this.shake - dt * 2.5);
-    const sx = (Math.random() - 0.5) * 18 * this.shake;
-    const sy = (Math.random() - 0.5) * 12 * this.shake;
-    const tilt = (this.pan.x - 0.5) * -5;
-    const breathe = 1.012 + Math.sin(this.time * 0.6) * 0.004;
-    this.inner.style.transform = `translate(${-this.pan.x * PAN_X + sx}px, ${-this.pan.y * PAN_Y + sy}px) rotateY(${tilt}deg) scale(${breathe})`;
 
-    this.flickerTimer -= dt;
-    if (this.flickerTimer <= 0) {
-      this.flickerTimer = 0.05 + (Math.random() < 0.15 ? 0.05 : Math.random() * 4);
-      this.flickerValue = Math.random() < 0.25 ? 0.15 + Math.random() * 0.4 : 0.9 + Math.random() * 0.1;
-      this.tube.style.opacity = String(this.flickerValue);
-    }
+    const turned = this.turn * this.turn * (3 - 2 * this.turn);
+    const free = 1 - this.lean;
+    const reach = 24 - turned * 15;
+    const jolt = () => (Math.random() - 0.5) * 1.7 * this.shake;
+    const yaw = DESK_YAW + turned * (180 - DESK_YAW) + this.look2.x * reach * free - this.lean * 14 + jolt();
+    const pitch = DESK_PITCH * (1 - turned) - this.look2.y * (8 - turned * 3) * free - this.lean * 2 + jolt();
+    const cam = this.camera;
+    cam.position.set(EYE[0] - this.lean * 0.26, EYE[1] + Math.sin(this.time * 1.1) * 0.006 - this.lean * 0.18, EYE[2] - this.lean * 1);
+    cam.rotation.set(THREE.MathUtils.degToRad(pitch), THREE.MathUtils.degToRad(-yaw), Math.sin(this.time * 0.6) * 0.002 + turned * (1 - turned) * 0.1, "YXZ");
+    cam.updateMatrixWorld();
 
-    this.renderer.render(this.ctx, {
-      time: this.time,
-      elapsed: s.elapsed,
-      secondsPerHour: s.secondsPerHour,
-      flicker: this.flickerValue,
-      contactOpen: s.contactOpen,
-      ringing: s.ringing,
-      onCall: s.onCall,
-      gptInAirlock: s.gptInAirlock,
-      sealShut: s.sealShut,
-    });
-
-    this.shutter.classList.toggle("down", s.sealShut);
-    this.lampShut.classList.toggle("on", s.sealShut);
-    this.lampOpen.classList.toggle("on", !s.sealShut && !s.forcedOpen);
-    this.lampOpen.classList.toggle("blink", s.forcedOpen);
-    this.lampAirlock.classList.toggle("on", s.gptInAirlock);
-    this.presence.classList.toggle("on", s.gptInAirlock && !s.sealShut);
-    this.heatGlow.style.opacity = String(s.sealShut ? Math.max(0, (s.heat - 40) / 60) * 0.85 : 0);
-    this.phone.classList.toggle("ringing", s.ringing);
-    this.phone.classList.toggle("live", s.onCall);
-    this.monitor.classList.toggle("alert", s.contactOpen);
-    this.root.classList.toggle("rear", this.facingBack);
-    this.root.classList.toggle("blackout", s.blackout);
-    this.fuseAFill.style.height = `${s.fuseA}%`;
-    this.fuseBFill.style.height = `${s.fuseB}%`;
-    this.fuseA.classList.toggle("seated", s.seated === "a");
-    this.fuseB.classList.toggle("seated", s.seated === "b");
+    this.facility.prepareOffice({ ...s, time: this.time, tube: this.tube, alert: s.alert }, dt, turned);
+    this.placeHotspots(s);
   }
+
+  private flicker(dt: number): void {
+    if (this.lightsOutAt !== null) {
+      const t = this.time - this.lightsOutAt;
+      const lit = (t > 0.12 && t < 0.26) || (t > 0.52 && t < 0.66) || (t > 1.05 && t < 1.16);
+      this.tube = lit ? 1 : 0.02;
+      return;
+    }
+    this.flickerIn -= dt;
+    if (this.flickerIn > 0) return;
+    this.flickerIn = 0.05 + (Math.random() < 0.15 ? 0.05 : Math.random() * 4);
+    this.tube = Math.random() < 0.22 ? 0.35 + Math.random() * 0.4 : 0.92 + Math.random() * 0.08;
+  }
+
+  private placeHotspots(s: OfficeViewState): void {
+    const desk = this.turn < 0.35 && !s.terminalOpen;
+    const wall = this.turn > 0.9;
+    const { office } = this.facility;
+    place(this.monitor, desk ? stageRect(office.monitor, this.camera) : null);
+    place(this.phone, desk ? stageRect(office.phone, this.camera, 14) : null);
+    place(this.fuseA, wall ? stageRect(office.fuseA, this.camera, 6) : null);
+    place(this.fuseB, wall ? stageRect(office.fuseB, this.camera, 6) : null);
+    this.root.classList.toggle("rear", wall);
+    this.phone.classList.toggle("ringing", s.ringing);
+    this.monitor.classList.toggle("alert", s.alert);
+    for (const [which, button, read] of [["a", this.fuseA, this.readA], ["b", this.fuseB, this.readB]] as const) {
+      const seated = s.fuses.seated === which;
+      button.classList.toggle("seated", seated);
+      const text = `${Math.round(s.fuses[which])}% · ${seated ? "SEATED" : "SPARE"}`;
+      if (read.textContent !== text) read.textContent = text;
+    }
+  }
+}
+
+function place(node: HTMLElement, rect: { left: number; top: number; width: number; height: number } | null): void {
+  node.style.display = rect ? "" : "none";
+  if (!rect) return;
+  node.style.left = `${rect.left.toFixed(1)}px`;
+  node.style.top = `${rect.top.toFixed(1)}px`;
+  node.style.width = `${rect.width.toFixed(1)}px`;
+  node.style.height = `${rect.height.toFixed(1)}px`;
 }

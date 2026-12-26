@@ -4,7 +4,7 @@
 > — Milo Hunter, minutes before starting Night 1
 
 This document is organized into two parts:
-- **Part I — Confirmed Canon:** Everything established in the playable **Night 1** build (`src/script/*`, `src/scenes/*`, `src/night/*`, `src/gfx/*`) together with the vetted seven-night story canon, character backstories, facility history, Overtime Shifts (`OT1`–`OT6`), and all four endings.
+- **Part I — Confirmed Canon:** Everything established in the playable **Night 1** build (`src/script/*`, `src/scenes/*`, `src/night/*`, `src/three/*`) together with the vetted seven-night story canon, character backstories, facility history, Overtime Shifts (`OT1`–`OT6`), and all four endings.
 - **Part II — Mechanical spec:** How the campaign plays is specified in [GAME_DESIGN.md](GAME_DESIGN.md). Story canon and Overtime premises in Part I stay here.
 
 ---

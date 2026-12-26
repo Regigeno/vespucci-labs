@@ -1,35 +1,18 @@
 import { STAGE_H, STAGE_W } from "../constants";
 import type { Game, Scene } from "../game";
-import { RainLayer } from "../fx/Rain";
-import { drawFacilityExterior } from "../gfx/rooms/exteriorScenes";
 import { loadCampaign } from "../sim/campaign";
 import { el } from "../ui/dom";
 
-const BG_W = 1280;
-const BG_H = 720;
-
 export class TitleScene implements Scene {
   readonly root: HTMLElement;
-  private readonly bg: HTMLCanvasElement;
-  private readonly bgCtx: CanvasRenderingContext2D;
   private readonly logo: HTMLElement;
-  private readonly rain: RainLayer;
   private readonly panel: HTMLElement;
   private mouse = { x: 0.5, y: 0.5 };
   private eased = { x: 0.5, y: 0.5 };
   private thunderIn = 6;
-  private time = 0;
   private leaving = false;
 
   constructor(private readonly game: Game) {
-    this.bg = el("canvas", "title-bg") as HTMLCanvasElement;
-    this.bg.width = BG_W;
-    this.bg.height = BG_H;
-    this.bgCtx = this.bg.getContext("2d")!;
-    drawFacilityExterior(this.bgCtx, BG_W, BG_H, 0, 0);
-
-    this.rain = new RainLayer({ width: STAGE_W, height: STAGE_H, density: 520, wind: 0.12, lens: false, horizon: 0.62 });
-
     const play = this.button("New week", "primary", () => this.play());
     const resume = loadCampaign() ? this.button("Continue", "", () => this.resume()) : null;
     const controls = this.button("Controls", "", () => this.togglePanel("controls"));
@@ -49,10 +32,8 @@ export class TitleScene implements Scene {
       : null;
 
     this.root = el("div", "scene title", [
-      el("div", "title-bg-wrap", [this.bg]),
       el("div", "fog fog-a"),
       el("div", "fog fog-b"),
-      this.rain.canvas,
       el("div", "title-vignette"),
       this.logo,
       this.panel,
@@ -74,30 +55,31 @@ export class TitleScene implements Scene {
     this.game.audio.setRain(0.7, false, 2);
     this.game.audio.setHum(0);
     this.game.audio.setRinging(false);
+    this.game.exterior.set("storm");
     window.addEventListener("keydown", this.onKey);
   }
 
   update(dt: number): void {
-    this.time += dt;
     this.eased.x += (this.mouse.x - this.eased.x) * Math.min(1, dt * 3);
     this.eased.y += (this.mouse.y - this.eased.y) * Math.min(1, dt * 3);
     const dx = this.eased.x - 0.5;
     const dy = this.eased.y - 0.5;
-    this.bg.style.transform = `scale(1.12) translate(${-dx * 30}px, ${-dy * 18}px)`;
     this.logo.style.transform = `perspective(1200px) rotateY(${dx * 7}deg) rotateX(${-dy * 5}deg) translate(${dx * 12}px, ${dy * 8}px)`;
-
-    drawFacilityExterior(this.bgCtx, BG_W, BG_H, this.time, 0);
 
     this.thunderIn -= dt;
     if (this.thunderIn <= 0) {
       this.thunderIn = 14 + Math.random() * 12;
-      this.rain.lightning();
-      this.root.classList.add("flash");
-      window.setTimeout(() => this.root.classList.remove("flash"), 160);
+      this.game.exterior.lightning();
       window.setTimeout(() => this.game.audio.thunder(), 700);
     }
-    this.rain.update(dt);
-    this.rain.draw();
+
+    const { exterior, view } = this.game;
+    exterior.eye.fov = 52;
+    exterior.eye.position.set(-4 + dx * 1.5, 1.75 - dy * 0.5, 3);
+    exterior.eye.lookAt(-2.4 + dx * 3.2, 4.3 - dy * 1.6, -21);
+    exterior.eye.updateProjectionMatrix();
+    exterior.update(dt);
+    view.render(exterior.scene, exterior.eye, exterior.lights.exposure * 1.3);
   }
 
   exit(): void {
@@ -148,6 +130,7 @@ export class TitleScene implements Scene {
       ["Terminal pages", "1 Cameras · 2 Seal · 3 Comms · 4 Log"],
       ["Shut / open the seal", "Seal page button, or S"],
       ["Maintain link with GPT", "Hold the Comms button, or hold F"],
+      ["Turn around to the fuses", "The side button, or Q"],
       ["Answer the phone", "Click the phone or press E"],
     ];
     return [

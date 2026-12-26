@@ -1,129 +1,78 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { AGENT_SPRITES, cameraAnchorFor, drawAgentSprite } from "../src/gfx/sprites";
-import {
-  ALL_CAMERA_ZONES,
-  ALL_SPRITE_POSES,
-  rollPoseVariant,
-  type SpritePose,
-} from "../src/gfx/sprites/types";
 import { CAMERAS, agentsAtNode, cameraZone } from "../src/night/cameras";
 import { ROSTER, homeCell, type AgentId, type NodeId } from "../src/sim/types";
+import { ALL_CAMERA_ZONES, ALL_POSES, createAgent, placeFace, rollPoseVariant } from "../src/three/agents";
 
-/** Lightweight Canvas 2D mock capturing draw calls so every sprite pose can be exercised in Node/Vitest. */
-function mockCanvasContext(): { ctx: CanvasRenderingContext2D; calls: number } {
-  let calls = 0;
-  const noop = () => {
-    calls += 1;
-  };
-  const grad = { addColorStop: () => {} };
-  const target: Record<string, unknown> = {
-    createLinearGradient: () => grad,
-    createRadialGradient: () => grad,
-    createPattern: () => null,
-    save: noop,
-    restore: noop,
-    translate: noop,
-    rotate: noop,
-    scale: noop,
-    beginPath: noop,
-    closePath: noop,
-    moveTo: noop,
-    lineTo: noop,
-    quadraticCurveTo: noop,
-    bezierCurveTo: noop,
-    arc: noop,
-    ellipse: noop,
-    rect: noop,
-    clip: noop,
-    fill: noop,
-    stroke: noop,
-    fillRect: noop,
-    strokeRect: noop,
-    fillText: noop,
-  };
-  return {
-    ctx: new Proxy(target, {
-      get(obj, prop) {
-        if (prop in obj) return obj[prop as string];
-        return noop;
-      },
-      set(obj, prop, val) {
-        obj[prop as string] = val;
-        return true;
-      },
-    }) as unknown as CanvasRenderingContext2D,
-    get calls() {
-      return calls;
-    },
-  };
+/** Joint positions, so two poses can be compared. */
+function silhouette(root: THREE.Object3D): number[] {
+  root.updateWorldMatrix(true, true);
+  const out: number[] = [];
+  const p = new THREE.Vector3();
+  root.traverse((o) => out.push(...o.getWorldPosition(p).toArray()));
+  return out;
 }
 
-describe("animatronic multi-camera sprite library", () => {
-  it("registers a sprite with all four poses (cell, spine, airlock, jumpscare) for every roster agent", () => {
-    for (const agent of ROSTER) {
-      const sprite = AGENT_SPRITES[agent];
-      expect(sprite).toBeDefined();
-      expect(sprite.id).toBe(agent);
-      expect(sprite.poses).toEqual(ALL_SPRITE_POSES);
-    }
-  });
+const furthest = (a: number[], b: number[]): number => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
 
-  it("renders every agent across every camera pose and both standard/alt variants without throwing", () => {
-    for (const agent of ROSTER) {
-      for (const pose of ALL_SPRITE_POSES as readonly SpritePose[]) {
-        for (const variant of ["standard", "alt"] as const) {
-          const mock = mockCanvasContext();
-          const anchor =
-            pose === "jumpscare"
-              ? { x: 480, y: 360, scale: 1.4 }
-              : cameraAnchorFor(pose, agent, 0, 1, 960, 540);
-          drawAgentSprite(mock.ctx, agent, anchor, {
-            time: 12.4,
-            pose,
-            variant,
-            tension: 0.7,
-            flicker: 0.9,
-            scareProgress: 0.5,
-          });
-          expect(mock.calls).toBeGreaterThan(10);
-        }
+describe("3D residents", () => {
+  it.each(ROSTER)("%s holds every pose in both variants without breaking", (id) => {
+    const model = createAgent(id);
+    expect(model.id).toBe(id);
+    for (const pose of ALL_POSES) {
+      for (const variant of ["standard", "alt"] as const) {
+        model.setPose(pose, variant, true);
+        for (let i = 0; i < 10; i++) model.update(0.1, { time: i * 0.1, tension: 0.7, lookAt: new THREE.Vector3(0, 1.4, 3) });
+        const box = new THREE.Box3().setFromObject(model.root);
+        const size = box.getSize(new THREE.Vector3());
+        expect(size.toArray().every(Number.isFinite), `${pose} ${variant}`).toBe(true);
+        expect(size.y, `${pose} ${variant}`).toBeGreaterThan(0.4);
+        expect(size.y, `${pose} ${variant}`).toBeLessThan(4);
       }
     }
   });
 
-  it("maps every camera node to its expected FNAF pose zone and marks CAM 10 Mercury as NO SIGNAL", () => {
+  it.each(ROSTER)("%s stands differently in the cell, the spine and the airlock", (id) => {
+    const shapes = ALL_CAMERA_ZONES.map((zone) => {
+      const model = createAgent(id);
+      model.setPose(zone, "standard", true);
+      model.update(0, { time: 0 });
+      return silhouette(model.root);
+    });
+    expect(furthest(shapes[0], shapes[1])).toBeGreaterThan(0.05);
+    expect(furthest(shapes[1], shapes[2])).toBeGreaterThan(0.05);
+  });
+
+  it("puts a jumpscare's face exactly where the camera is looking", () => {
+    const target = new THREE.Vector3(0.2, 1.5, -0.6);
+    for (const id of ROSTER) {
+      const model = createAgent(id);
+      model.setPose("jumpscare", "standard", true);
+      placeFace(model, target);
+      model.root.updateWorldMatrix(true, true);
+      expect(model.face.getWorldPosition(new THREE.Vector3()).distanceTo(target)).toBeLessThan(1e-6);
+    }
+  });
+
+  it("rolls both the standard and the rare alternate pose", () => {
+    const variants = new Set(Array.from({ length: 40 }, (_, i) => rollPoseVariant(i + 1)));
+    expect(variants).toEqual(new Set(["standard", "alt"]));
+  });
+});
+
+describe("cameras", () => {
+  it("covers ten rooms, with CAM 10 on Mercury and dead", () => {
     expect(ROSTER).toHaveLength(8);
     expect(CAMERAS).toHaveLength(10);
-    for (const cam of CAMERAS) {
-      const zone = cameraZone(cam.node);
-      expect(ALL_CAMERA_ZONES).toContain(zone);
-      if (cam.node === "airlock") expect(zone).toBe("airlock");
-      else if (cam.node === "spine") expect(zone).toBe("spine");
-      else expect(zone).toBe("cell");
-    }
-    const mercuryCam = CAMERAS.find((c) => c.node === "cell_mercury");
-    expect(mercuryCam).toMatchObject({ code: "10", label: "Mercury", noSignal: true });
+    for (const cam of CAMERAS) expect(cameraZone(cam.node)).toBe(cam.node === "airlock" || cam.node === "spine" ? cam.node : "cell");
+    expect(CAMERAS.find((c) => c.node === "cell_mercury")).toMatchObject({ code: "10", label: "Mercury", noSignal: true });
   });
 
-  it("reports present agents per node and fans out anchors when multiple agents share a room", () => {
-    const locations = Object.fromEntries(
-      ROSTER.map((a) => [a, homeCell(a)]),
-    ) as Record<AgentId, NodeId>;
+  it("reports everyone in a room", () => {
+    const locations = Object.fromEntries(ROSTER.map((a) => [a, homeCell(a)])) as Record<AgentId, NodeId>;
     locations.gpt = "spine";
     locations.gemini = "spine";
-
-    const inSpine = agentsAtNode("spine", locations);
-    expect(inSpine).toEqual(["gpt", "gemini"]);
+    expect(agentsAtNode("spine", locations)).toEqual(["gpt", "gemini"]);
     expect(agentsAtNode("cell_gpt", locations)).toEqual([]);
-
-    const a0 = cameraAnchorFor("spine", "gpt", 0, 2, 960, 540);
-    const a1 = cameraAnchorFor("spine", "gemini", 1, 2, 960, 540);
-    expect(a0.x).not.toBe(a1.x);
-  });
-
-  it("rolls both standard and rare alt pose variants deterministically", () => {
-    const variants = new Set(Array.from({ length: 40 }, (_, i) => rollPoseVariant(i + 1)));
-    expect(variants.has("standard")).toBe(true);
-    expect(variants.has("alt")).toBe(true);
   });
 });

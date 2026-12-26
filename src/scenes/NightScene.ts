@@ -1,7 +1,6 @@
 import type { Game, Scene } from "../game";
 import type { VoiceHandle } from "../audio/AudioEngine";
-import { drawGlow, drawSurfaceGrain, hash1 } from "../gfx/palette";
-import { drawAgentSprite } from "../gfx/sprites";
+import type { Facility, Occupancy } from "../three/world/Facility";
 import { NightSim } from "../sim/night";
 import { buildNight } from "../sim/nights";
 import { overtimeComplete } from "../sim/campaign";
@@ -12,6 +11,7 @@ import { OfficeView } from "../night/OfficeView";
 import { PAGES, Terminal, type TerminalPage } from "../night/Terminal";
 import { Hud } from "../night/Hud";
 import { cameraFor } from "../night/cameras";
+import { STAGE_H, STAGE_W } from "../constants";
 import { el } from "../ui/dom";
 
 export interface NightOutcome {
@@ -33,8 +33,7 @@ export interface NightMode {
 }
 
 const FIRST_CONTACT_LATEST = 115;
-const SCARE_W = 960;
-const SCARE_H = 540;
+const PAIR_FPS = 24;
 
 export class NightScene implements Scene {
   readonly root: HTMLElement;
@@ -45,9 +44,7 @@ export class NightScene implements Scene {
   private readonly office: OfficeView;
   private readonly terminal: Terminal;
   private readonly hud: Hud;
-  private readonly jumpscare: HTMLElement;
-  private readonly scareCanvas: HTMLCanvasElement;
-  private readonly scareCtx: CanvasRenderingContext2D;
+  private readonly facility: Facility;
   private readonly dawnOverlay: HTMLElement;
 
   private holdKey = false;
@@ -61,7 +58,7 @@ export class NightScene implements Scene {
   private readonly hint: HTMLElement;
   private geminiCanvas: HTMLCanvasElement | null = null;
   private geminiCtx: CanvasRenderingContext2D | null = null;
-  private viewTime = 0;
+  private pairAt = 0;
   private museTick = 1.6;
   private readonly fireButton: HTMLButtonElement;
   private readonly turnButton: HTMLButtonElement;
@@ -80,7 +77,10 @@ export class NightScene implements Scene {
   ) {
     this.mode = mode;
     this.sim = new NightSim(buildNight(mode));
+    this.facility = game.facility;
+    const label = mode.extraHour ? "OVERTIME" : mode.diffusion ? "NIGHT 7" : `NIGHT ${mode.night}`;
     this.office = new OfficeView(
+      this.facility,
       () => this.setTerminal(true),
       () => this.answerPhone(),
       (which) => {
@@ -93,17 +93,11 @@ export class NightScene implements Scene {
       onSealToggle: () => this.toggleSeal(),
       onHold: (active) => (this.holdPointer = active),
       onLower: () => this.setTerminal(false),
-    });
+    }, game.view, this.facility, label);
     this.hud = new Hud(
       () => this.answerPhone(),
       (id) => this.director.choose(id),
     );
-    this.scareCanvas = el("canvas", "jumpscare-canvas") as HTMLCanvasElement;
-    this.scareCanvas.width = SCARE_W;
-    this.scareCanvas.height = SCARE_H;
-    this.scareCtx = this.scareCanvas.getContext("2d")!;
-    this.jumpscare = el("div", "jumpscare", [this.scareCanvas]);
-
     this.dawnOverlay = el("div", "dawn-overlay", [
       el("div", "dawn-time", [mode.extraHour ? "7:00 AM" : "6:00 AM"]),
       el("div", "dawn-sub", [mode.extraHour ? "Extra hour complete" : "Shift complete"]),
@@ -126,9 +120,8 @@ export class NightScene implements Scene {
       this.fireButton,
       this.turnButton,
       this.dawnOverlay,
-      this.jumpscare,
     ]);
-    this.hud.setNight(mode.extraHour ? "OVERTIME" : mode.diffusion ? "NIGHT 7" : `NIGHT ${mode.night}`);
+    this.hud.setNight(label);
     if (mode.night > 1 || mode.extraHour || mode.diffusion) this.director.silence();
 
     this.root.addEventListener("pointermove", (e) => {
@@ -182,6 +175,7 @@ export class NightScene implements Scene {
   /** Debug helper (?debug) to preview any agent's animated jumpscare sequence. */
   triggerScare(agent: AgentId = "gpt"): void {
     this.sim.state.breachedBy = agent;
+    this.sim.state.locations[agent] = "office";
     this.startEnding("breach", agent);
   }
 
@@ -247,6 +241,8 @@ export class NightScene implements Scene {
     }
 
     const contact = s.gpt.contact;
+    this.facility.place(this.occupancy(s), dt);
+    this.drawGeminiPair(dt);
     this.terminal.render(dt, {
       elapsed: s.elapsed,
       secondsPerHour: this.sim.config.secondsPerHour,
@@ -261,7 +257,7 @@ export class NightScene implements Scene {
       linkHold: this.sim.config.gpt.linkHold,
       linkLine: this.gpt.duringLink(s.gpt.linkProgress, this.sim.config.gpt.linkHold),
       log: s.log,
-      gemini: s.prompts.gemini ? { realLeft: s.prompts.gemini.realLeft } : null,
+      doubled: s.prompts.gemini !== null,
       deadCamera: s.prompts.grok?.camera ?? null,
       fog: this.fogAmount(s),
     });
@@ -270,24 +266,19 @@ export class NightScene implements Scene {
     this.turnButton.classList.toggle("low", !this.ending && !this.office.rear && seatedCharge <= 25);
 
     this.office.update(dt, {
-      elapsed: s.elapsed,
-      secondsPerHour: this.sim.config.secondsPerHour,
+      hours: s.elapsed / this.sim.config.secondsPerHour,
       sealShut: s.seal.shut,
       forcedOpen: s.seal.forcedOpen,
       heat: s.seal.heat,
-      gptInAirlock: s.locations.gpt === "airlock" || s.locations.mercury === "airlock",
+      occupied: Object.values(s.locations).includes("airlock"),
       ringing: this.director.ringing,
       onCall: this.director.call === "connected",
-      contactOpen: contact !== null,
+      alert: contact !== null,
       terminalOpen: this.terminal.open,
-      blackout: Boolean(s.power?.blackout),
-      fuseA: s.power?.a ?? 100,
-      fuseB: s.power?.b ?? 100,
-      seated: s.power?.seated ?? "a",
+      power: !s.power?.blackout,
+      fuses: s.power ?? { a: 100, b: 100, seated: "a" },
     });
-    this.viewTime += dt;
     this.renderPrompts();
-    this.drawGeminiPair();
     this.updateHint(s, blind);
     this.tickMuse(dt, blind);
     const canBurn =
@@ -314,6 +305,7 @@ export class NightScene implements Scene {
     });
 
     if (this.ending) this.updateEnding(dt);
+    this.game.view.render(this.facility.scene, this.office.camera, this.facility.lights.exposure * (this.terminal.open ? 0.4 : 1));
   }
 
   // ------------------------------------------------------------------ events
@@ -455,7 +447,8 @@ export class NightScene implements Scene {
   // ------------------------------------------------------------------ input
 
   private renderPrompts(): void {
-    if (this.ending) {
+    // Marks and answers are ignored while you face the fuses, so don't offer them.
+    if (this.ending || this.office.rear) {
       this.prompts.classList.remove("show");
       this.promptKey = "";
       return;
@@ -472,12 +465,12 @@ export class NightScene implements Scene {
     const nodes: HTMLElement[] = [];
     if (prompts.gemini) {
       const canvas = el("canvas", "gemini-figures") as HTMLCanvasElement;
-      canvas.width = 760;
-      canvas.height = 220;
+      canvas.width = 780;
+      canvas.height = 210;
       this.geminiCanvas = canvas;
       this.geminiCtx = canvas.getContext("2d");
       nodes.push(canvas);
-      nodes.push(el("p", "prompt-copy", ["CAM 04 is showing two. The real Gemini still has a lit visor. Mark that one."]));
+      nodes.push(el("p", "prompt-copy", ["CAM 04 is showing two. The real Gemini still has lit visors. Mark that one."]));
       nodes.push(el("div", "prompt-row", [
         this.promptButton("Left figure", () => (this.pendingMark = "left")),
         this.promptButton("Right figure", () => (this.pendingMark = "right")),
@@ -504,7 +497,7 @@ export class NightScene implements Scene {
     this.prompts.classList.toggle("show", nodes.length > 0);
     this.prompts.classList.toggle("forged", Boolean(prompts.inkling));
     this.prompts.replaceChildren(...nodes);
-    this.drawGeminiPair();
+    this.pairAt = 0;
   }
 
   private fogAmount(s: NightState): number {
@@ -516,26 +509,33 @@ export class NightScene implements Scene {
     return 0.28;
   }
 
-  private drawGeminiPair(): void {
+  private occupancy(s: NightState): Occupancy {
+    const { gpt } = s.locations;
+    const tension = s.gpt.contact ? 0.85 : gpt === "airlock" ? 1 : gpt === "spine" ? 0.55 : 0.15;
+    return {
+      locations: s.locations,
+      gemini: s.prompts.gemini,
+      tension,
+      variants: this.terminal.open ? this.terminal.variants : undefined,
+    };
+  }
+
+  /** The marking prompt carries its own close view, unless CAM 04 is already on screen. */
+  private drawGeminiPair(dt: number): void {
     const ctx = this.geminiCtx;
     const canvas = this.geminiCanvas;
-    const prompt = this.sim.state.prompts.gemini;
-    if (!ctx || !canvas || !prompt) return;
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.fillStyle = "#12161b";
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#1c242c";
-    ctx.fillRect(18, 36, w / 2 - 28, h - 52);
-    ctx.fillRect(w / 2 + 10, 36, w / 2 - 28, h - 52);
-    const pose = { time: this.viewTime, pose: "cell" as const, tension: 0.35, flicker: 1, variant: "standard" as const };
-    drawAgentSprite(ctx, "gemini", { x: w * 0.27, y: h * 0.98, scale: 0.58 }, { ...pose, unlit: !prompt.realLeft });
-    drawAgentSprite(ctx, "gemini", { x: w * 0.73, y: h * 0.98, scale: 0.58 }, { ...pose, variant: "alt", unlit: prompt.realLeft });
+    if (!ctx || !canvas || !this.sim.state.prompts.gemini) return;
+    const onFeed = this.terminal.open && this.terminal.page === "cameras" && this.terminal.camera === "cell_gemini";
+    canvas.style.display = onFeed ? "none" : "";
+    this.pairAt -= dt;
+    if (onFeed || this.pairAt > 0) return;
+    this.pairAt = 1 / PAIR_FPS;
+    this.game.view.capture(ctx, this.facility.scene, this.facility.aimPair(), this.facility.lights.exposure);
     ctx.fillStyle = "#e7eef2";
     ctx.font = "700 16px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("LEFT", w * 0.27, 26);
-    ctx.fillText("RIGHT", w * 0.73, 26);
+    ctx.fillText("LEFT", canvas.width * 0.12, 28);
+    ctx.fillText("RIGHT", canvas.width * 0.88, 28);
   }
 
   private updateHint(s: NightState, blind: boolean): void {
@@ -607,7 +607,6 @@ export class NightScene implements Scene {
     if (!force && open && (this.sim.state.power?.blackout || this.office.rear)) return;
     if (!force && !open && this.sim.linkActive && !this.sim.state.power?.blackout) return;
     if (open) {
-      this.office.root.style.transformOrigin = this.office.monitorOrigin();
       this.game.audio.terminalOn();
       this.director.notify({ type: "terminalOpened" }, this.ctx());
       if (this.terminal.page === "cameras") this.viewCamera(this.terminal.camera);
@@ -616,7 +615,6 @@ export class NightScene implements Scene {
       this.holdPointer = false;
     }
     this.terminal.setOpen(open);
-    this.office.root.classList.toggle("zoomed", open);
   }
 
   private setPage(page: TerminalPage): void {
@@ -686,7 +684,7 @@ export class NightScene implements Scene {
     this.holdKey = false;
     this.holdPointer = false;
     this.terminal.setOpen(false);
-    this.office.root.classList.remove("zoomed");
+    this.office.look(STAGE_W * 0.62, STAGE_H * 0.5);
     this.root.classList.add(`ending-${kind}`);
     const audio = this.game.audio;
     if (kind === "breach") {
@@ -694,6 +692,7 @@ export class NightScene implements Scene {
       audio.setHum(0, 0.2);
       audio.bang();
       this.office.bump(1.4);
+      this.office.lightsOut();
     } else {
       audio.dawnBells();
       this.dawnOverlay.classList.add("show");
@@ -711,61 +710,17 @@ export class NightScene implements Scene {
     };
     if (ending.kind === "breach") {
       at("scare", 1.6, () => {
-        this.jumpscare.classList.add("show");
         this.game.audio.screech();
       });
-      if (ending.t >= 1.6) {
-        this.drawJumpscare(ending.agent, ending.t - 1.6);
+      if (ending.t < 1.6) this.facility.stalk(ending.agent, ending.t, dt);
+      else {
+        this.office.bump(0.9);
+        this.facility.scare(ending.agent, ending.t - 1.6, this.office.camera, dt);
       }
       at("out", 3.7, () => this.game.goGameOver(this.outcome("breach")));
     } else {
       at("out", 10, () => this.game.goShiftComplete(this.outcome("dawn")));
     }
-  }
-
-  private drawJumpscare(agent: AgentId, scareTime: number): void {
-    const ctx = this.scareCtx;
-    const progress = Math.min(1, scareTime / 2.1);
-    const strobe = Math.sin(scareTime * 52) > 0 ? 1 : 0.35;
-
-    // Dark office-breach crimson flash backdrop
-    ctx.fillStyle = "#090406";
-    ctx.fillRect(0, 0, SCARE_W, SCARE_H);
-    drawGlow(ctx, SCARE_W * 0.5, SCARE_H * 0.48, SCARE_W * 0.6, `rgba(175, 22, 18, ${0.65 * strobe})`, "rgba(10, 4, 6, 0)");
-
-    // Kinetic speed sparks & debris streaks
-    ctx.save();
-    ctx.strokeStyle = `rgba(255, 196, 165, ${0.42 * strobe})`;
-    ctx.lineWidth = 2;
-    const tick = Math.floor(scareTime * 24);
-    for (let i = 0; i < 18; i++) {
-      const a = hash1(tick * 7 + i * 13) * Math.PI * 2;
-      const r0 = 95 + hash1(tick * 11 + i * 19) * 140;
-      const r1 = r0 + 70 + hash1(i * 23) * 120;
-      ctx.beginPath();
-      ctx.moveTo(SCARE_W * 0.5 + Math.cos(a) * r0, SCARE_H * 0.48 + Math.sin(a) * r0);
-      ctx.lineTo(SCARE_W * 0.5 + Math.cos(a) * r1, SCARE_H * 0.48 + Math.sin(a) * r1);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Animated breaching animatronic sprite
-    drawAgentSprite(
-      ctx,
-      agent,
-      { x: SCARE_W * 0.52, y: SCARE_H * 0.68, scale: 1.42 },
-      {
-        time: scareTime,
-        pose: "jumpscare",
-        variant: "alt",
-        tension: 1,
-        flicker: strobe,
-        scareProgress: progress,
-      },
-    );
-
-    drawGlow(ctx, SCARE_W * 0.5, SCARE_H * 0.5, SCARE_W * 0.58, "rgba(0,0,0,0)", "rgba(0,0,0,0.75)");
-    drawSurfaceGrain(ctx, SCARE_W, SCARE_H, 0.32);
   }
 
   private outcome(result: "dawn" | "breach"): NightOutcome {

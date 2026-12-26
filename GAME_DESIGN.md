@@ -1,6 +1,6 @@
 # Vespucci Labs — Game Design
 
-Mechanical spec for the seven-night campaign. Story canon lives in [LORE.md](LORE.md). This document says how that canon plays. The current build is the Night 1 demo only: GPT, the Comms link, and Door B2-07. Everything else here is the target design, not implemented behavior.
+Mechanical spec for the seven-night campaign. Story canon lives in [LORE.md](LORE.md). This document says how that canon plays. The build plays the full week in 3D: seven nights, six overtime shifts, and four endings.
 
 Numbers marked as targets are tuning knobs, not locked constants.
 
@@ -144,23 +144,23 @@ Each shift is offered after the matching night, only while the streak is alive. 
 
 ### OT1 — Temporary disposer
 
-The usual disposer is late. Milo works a checklist over an empty bay while GPT is in the room, not in Cell 03. Looking down at the clipboard lets GPT step closer. Looking up at GPT holds it in place. Four confirmations clear the shift. GPT reaching the clipboard is a death, and the shift retries.
+The usual disposer is late. Milo sits at a table in the disposal bay with GPT in the chair across from him, not in Cell 03. Hold the clipboard to read. Each of the four lines takes 2.6 seconds. Every four or five seconds the lamp stutters and GPT moves. Reading through a movement brings it closer: upright, standing, then leaning over the table. Putting the clipboard down and watching sends it back. Reading straight through two movements is a death, and the shift retries.
 
 ### OT2 — Dusting the piano
 
-Muse is on the bench. Dusting a zone (lid, keys, bench) means looking at the cloth. Muse stands when Milo is looking at the cloth instead of at her. A glance back sits her down. Clearing all three zones reveals the slip. Muse reaching the bench is a death.
+Muse sits beside the piano in Cell 07. Six spots of dust cover the lid, the keys, and the bench. Rubbing one means looking at the cloth, and Muse gets up while Milo dusts. Looking right, at her, sits her down again. Clearing all six reveals the slip. Muse reaching the piano is a death.
 
 ### OT3 — Nemotron sound test
 
-The usual tester is not there. This is a Salvage-style check in the room, not a menu. Nemotron is on the cradle. Each prompt is either a knock you can see and hear, or silence. Noise means shock the cradle. Silence means log it and continue. Five prompts. Three wrong reads are a grab, and the shift retries. The Cell 10 playback is the clue after the test succeeds.
+The usual tester is not there. Nemotron is strapped in the cradle behind an oscilloscope, and Milo has two buttons. In each of five checks it either strains and knocks, with a spike on the scope, or stays still. Movement means shock the cradle. Stillness means log it. An unanswered check is logged as quiet. Three wrong reads are a grab, and the shift retries. The Cell 10 playback is the clue after the test succeeds.
 
 ### OT4 — Five anomalies
 
-Inkling's monitors are up. Each screen has one frame that is not the office feed. Milo tags five. Lingering on a screen without tagging lets Inkling close the distance. Tagging all five clears the shift. Inkling reaching Milo is a death.
+Four monitors show live views of Station 4, except one, which shows somewhere else. Milo picks the wrong frame five times. Inkling stands in the same room. It creeps the whole time, about 80 seconds from the corner to Milo, and each wrong pick brings it a third of the way. Inkling reaching Milo is a death.
 
 ### OT5 — Grok's game
 
-Grok wants the game on its CRT playtested. The game itself is a short reflex task that demands the player's eyes. Inkling uses the dark doorway behind Milo and climbs `Absent → Peeking → Watching → Inside`.
+Grok wants the game on its CRT playtested. The game itself is a short reflex task: press Space while the marker is in the gold band, six times. Inkling uses the dark doorway beside the desk and climbs `Absent → Peeking → Watching → Inside`.
 
 Milo has 3 flashes and Inkling makes 4 approaches. A flash during Watching resets that approach to Absent. A flash during Absent or Peeking is wasted, and that approach keeps climbing. One of the four approaches is a feint: it reaches Peeking and returns to Absent if Milo does not flash. The game does not label the feint. Flashing it spends a charge Milo needs for a real climb. Inside is a death. Finishing the reflex game after surviving the four approaches clears the shift and plays the Cell 10 replay.
 
@@ -186,13 +186,9 @@ Dawn choice, full OT1–OT6 streak only, and only if the fire was not started. M
 
 Not a dawn menu. At 4:00 on an OT-complete Night 7, Milo can set the fire. The shift becomes a timed race to dispose of the residents before the building comes down. However the race goes, the collapse kills Milo and Amos. That is the ending. It does not retry. Sasha is left with that outcome, and the payout is uncollectable.
 
-## Later implementation map
+## Where it lives
 
-Not built in this pass. A future campaign build would extend:
-
-- [src/sim/night.ts](src/sim/night.ts) and [src/sim/types.ts](src/sim/types.ts), which currently simulate GPT alone, into one mover per active agent plus the single Comms queue.
-- [src/sim/config.ts](src/sim/config.ts), which holds `NIGHT_ONE`, into a config per night and per overtime, including fuse drain and recharge targets.
-- [src/night/OfficeView.ts](src/night/OfficeView.ts), which pans across the front wall, into a front face and a back face for the fuse box.
-- [src/game.ts](src/game.ts), which hops title → cutscene → one night → shift complete or game over, into campaign save, the overtime offer, and the Night 7 branches.
-
-Night 1's existing link length, seal thresholds, camera list, and GPT lines stay the baseline this spec stacks on.
+- Rules, with no drawing in them: [src/sim](src/sim). Nights are in `night.ts` and `nights.ts`, overtime in `overtime.ts`.
+- The 3D renderer, residents, and rooms: [src/three](src/three). One facility scene is shared by the desk, every camera feed, and the story scenes.
+- Screens and the flow between them: [src/scenes](src/scenes) and [src/game.ts](src/game.ts).
+- Night HUD, terminal, and camera feed: [src/night](src/night).

@@ -1,6 +1,8 @@
-import { getSealTextureDataUrl } from "../gfx/rooms/sealTexture";
+import { rollPoseVariant, type PoseVariant } from "../three/agents/types";
+import type { View3D } from "../three/View3D";
+import type { Facility } from "../three/world/Facility";
 import { clockLabel } from "../sim/night";
-import type { AgentId, LogEntry, NodeId } from "../sim/types";
+import { ROSTER, type AgentId, type LogEntry, type NodeId } from "../sim/types";
 import { el } from "../ui/dom";
 import { CameraFeed } from "./CameraFeed";
 import { CAMERAS, agentsAtNode, cameraFor } from "./cameras";
@@ -30,7 +32,7 @@ export interface TerminalView {
   linkHold: number;
   linkLine: string;
   log: LogEntry[];
-  gemini: { realLeft: boolean } | null;
+  doubled: boolean;
   deadCamera: NodeId | null;
   fog: number;
 }
@@ -51,15 +53,17 @@ export class Terminal {
   private readonly tabs = new Map<TerminalPage, HTMLButtonElement>();
   private readonly pages = new Map<TerminalPage, HTMLElement>();
   private readonly mapButtons = new Map<NodeId, HTMLButtonElement>();
-  private readonly feed = new CameraFeed();
+  private readonly feed: CameraFeed;
   private readonly flagged = new Set<NodeId>();
   private readonly clockEl: HTMLElement;
   private readonly lockBanner: HTMLElement;
   private lastFeedKey = "";
-  private poseRoll = 1;
+  private poseRoll = 0;
+  /** Rare second takes, rolled again whenever a feed changes. */
+  readonly variants = new Map<AgentId, PoseVariant>();
 
   // seal page
-  private readonly sealDoorPanel: HTMLElement;
+  private readonly sealCtx: CanvasRenderingContext2D;
   private readonly sealStatus: HTMLElement;
   private readonly sealDetail: HTMLElement;
   private readonly heatFill: HTMLElement;
@@ -84,7 +88,14 @@ export class Terminal {
   private readonly logList: HTMLElement;
   private logCount = 0;
 
-  constructor(cb: TerminalCallbacks) {
+  constructor(
+    cb: TerminalCallbacks,
+    private readonly view: View3D,
+    private readonly facility: Facility,
+    nightLabel: string,
+  ) {
+    this.feed = new CameraFeed(view, facility, nightLabel);
+    this.roll();
     this.clockEl = el("span", "term-clock");
     const tabBar = el("nav", "term-tabs");
     PAGES.forEach((page, i) => {
@@ -112,8 +123,10 @@ export class Terminal {
     this.pages.set("cameras", el("section", "term-page page-cameras", [this.feed.root, map]));
 
     // ---- seal
-    const sealUrl = getSealTextureDataUrl();
-    this.sealDoorPanel = el("div", "seal-door-panel", [], sealUrl ? { style: `background-image:url(${sealUrl})` } : {});
+    const sealCanvas = el("canvas", "seal-canvas") as HTMLCanvasElement;
+    sealCanvas.width = 420;
+    sealCanvas.height = 490;
+    this.sealCtx = sealCanvas.getContext("2d")!;
     this.sealStatus = el("div", "seal-status");
     this.sealDetail = el("div", "seal-detail");
     this.heatFill = el("div", "heat-fill");
@@ -124,7 +137,7 @@ export class Terminal {
     this.pages.set(
       "seal",
       el("section", "term-page page-seal", [
-        el("div", "seal-door", [el("div", "seal-door-void", ["AIRLOCK"]), this.sealDoorPanel, el("div", "seal-door-frame")]),
+        el("div", "seal-door", [sealCanvas, el("div", "feed-scan"), el("div", "seal-door-frame")]),
         el("div", "seal-controls", [
           el("div", "seal-heading", ["AIRLOCK SEAL · DOOR B2-07"]),
           this.sealStatus,
@@ -224,7 +237,7 @@ export class Terminal {
     this.isOpen = open;
     this.root.classList.toggle("open", open);
     if (open) {
-      this.poseRoll += 1;
+      this.roll();
       this.lastFeedKey = "";
     }
   }
@@ -243,7 +256,7 @@ export class Terminal {
 
   /** A camera saw movement: static on that feed now, and a marker until it's checked. */
   flagMovement(nodes: NodeId[]): void {
-    this.poseRoll += 1;
+    this.roll();
     for (const n of nodes) {
       if (n === "office") continue;
       if (this.isOpen && this.page === "cameras" && n === this.camera) this.feed.disturb(1.4);
@@ -288,12 +301,12 @@ export class Terminal {
 
     for (const [n, b] of this.mapButtons) {
       b.classList.toggle("dead", n === v.deadCamera);
-      b.classList.toggle("doubled", Boolean(v.gemini) && n === "cell_gemini");
+      b.classList.toggle("doubled", v.doubled && n === "cell_gemini");
     }
 
     if (this.page === "cameras") {
       this.feed.configure({
-        gemini: v.gemini,
+        doubled: v.doubled,
         dead: v.deadCamera === this.camera,
         fog: v.deadCamera === this.camera ? 0 : v.fog,
       });
@@ -303,13 +316,11 @@ export class Terminal {
         const key = `${this.camera}:${present.join(",")}`;
         const changed = key !== this.lastFeedKey;
         const hadKey = this.lastFeedKey !== "";
-        if (changed) this.poseRoll += 1;
-        this.feed.show(cam, present, this.poseRoll, false);
+        this.feed.show(cam);
         if (changed && hadKey) this.feed.disturb(0.9);
         this.lastFeedKey = key;
       }
-      const tension = v.contact ? 0.85 : v.locations.gpt === "airlock" ? 1 : v.locations.gpt === "spine" ? 0.55 : 0.15;
-      this.feed.update(dt, v.elapsed, v.secondsPerHour, tension);
+      this.feed.update(dt, v.elapsed, v.secondsPerHour);
     }
 
     if (this.page === "seal") this.renderSeal(v);
@@ -319,14 +330,19 @@ export class Terminal {
 
   /** Camera cut: brief static and fresh pose-variant roll. */
   cut(): void {
-    this.poseRoll += 1;
+    this.roll();
     this.lastFeedKey = "";
     this.feed.disturb(0.28);
   }
 
+  private roll(): void {
+    this.poseRoll += 1;
+    ROSTER.forEach((id, i) => this.variants.set(id, rollPoseVariant(this.poseRoll * 7 + i * 13)));
+  }
+
   private renderSeal(v: TerminalView): void {
     const { shut, heat, forcedOpen } = v.seal;
-    this.sealDoorPanel.classList.toggle("down", shut);
+    this.view.capture(this.sealCtx, this.facility.scene, this.facility.aimSeal(), this.facility.lights.exposure);
     this.sealStatus.textContent = forcedOpen ? "THERMAL LOCKOUT" : shut ? "SEAL SHUT" : "SEAL OPEN";
     this.sealStatus.className = `seal-status ${forcedOpen ? "lockout" : shut ? "shut" : "open"}`;
     this.sealDetail.textContent = forcedOpen

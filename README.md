@@ -1,6 +1,6 @@
 # Vespucci Labs
 
-A FNAF-style containment horror game. You are Milo Hunter, 23, on a one-week contract as night operator at Vespucci Labs. Seven nights, six optional overtime shifts, and four endings. Amos Crawford is on the phone for Night 1 only. Later nights open with a call from Sasha or a tape from the last operator. Story canon is in `LORE.md`. How the nights play is in `GAME_DESIGN.md`.
+A 3D FNAF-style containment horror game. You are Milo Hunter, 23, on a one-week contract as night operator at Vespucci Labs. Seven nights, six optional overtime shifts, and four endings. Amos Crawford is on the phone for Night 1 only. Later nights open with a call from Sasha or a tape from the last operator. Story canon is in `LORE.md`. How the nights play is in `GAME_DESIGN.md`.
 
 The beta runs the full week: menu → rainy walk-up → Nights 1–7 (12 AM–6 AM, about six minutes each). Each night adds a resident, and earlier residents stay active. A saved week can be continued from the title.
 
@@ -9,7 +9,7 @@ The beta runs the full week: menu → rainy walk-up → Nights 1–7 (12 AM–6 
 ```bash
 npm install
 npm run dev        # http://127.0.0.1:5173
-npm test           # simulation + Amos director tests
+npm test           # simulation, overtime rules, director and 3D model tests
 npm run build      # typecheck + production build into dist/
 ```
 
@@ -19,7 +19,7 @@ Production deploys from `main`. Connect this repo in Vercel with the root direct
 
 The site is a single page at the domain root. Hashed files under `/assets/` are cached for a year. `base` in `vite.config.ts` stays `./`, so the same build also works for the GitHub Pages workflow.
 
-All audio is synthesized at runtime with WebAudio; no audio files are needed.
+The whole game is drawn in 3D with [Three.js](https://threejs.org), so it needs a browser with WebGL 2. Every model and texture is built in code; there are no art files. All audio is synthesized at runtime with WebAudio; no audio files are needed.
 
 ## Controls
 
@@ -33,6 +33,16 @@ All audio is synthesized at runtime with WebAudio; no audio files are needed.
 | Hold F / hold the button | Maintain the GPT link on Comms |
 | Side button / Q | Turn around to Fuse A and Fuse B, or turn back to the desk |
 | Hold Space / Esc | Skip the cutscene |
+
+Overtime rooms have their own controls:
+
+| Shift | Controls |
+| --- | --- |
+| OT1 Disposal | Hold the clipboard or Space to read. Let go when GPT moves. |
+| OT2 Piano | Hold the mouse and rub the dust. Move the pointer to the right to look at Muse. |
+| OT3 Sound test | S to shock when Nemotron moves. L to log a quiet check. |
+| OT4 Anomalies | Click a monitor, or 1–4, to pick the one that isn't the office. |
+| OT5 Grok's game | Space to hit in the gold band. F to flash the doorway. |
 
 ## How a night works
 
@@ -49,4 +59,5 @@ All audio is synthesized at runtime with WebAudio; no audio files are needed.
 - `?start=title|cutscene|night` jumps straight to a scene.
 - `?speed=N` runs game time N× faster (max 60).
 - `?debug` exposes `window.__game` and `window.__night.debugState`.
+- `?quality=N` sets the render resolution, from 0.2 to 1.
 - `?intro=2` plays that night's opening scene. `?ot=1` opens an overtime room.

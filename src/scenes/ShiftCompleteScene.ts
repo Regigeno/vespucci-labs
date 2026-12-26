@@ -1,15 +1,12 @@
 import type { Game, Scene } from "../game";
-import { drawFacilityExterior } from "../gfx/rooms/exteriorScenes";
+import { smooth } from "../gfx/palette";
 import { SASHA_AFTER } from "../script/between";
 import { el } from "../ui/dom";
 import type { NightOutcome } from "./NightScene";
-const BG_W = 1280;
-const BG_H = 720;
 
 export class ShiftCompleteScene implements Scene {
   readonly root: HTMLElement;
   private t = 0;
-  private readonly bgCtx: CanvasRenderingContext2D;
 
   constructor(
     private readonly game: Game,
@@ -30,14 +27,7 @@ export class ShiftCompleteScene implements Scene {
       this.game.skipOvertime();
     });
 
-    const bg = el("canvas", "sc-canvas") as HTMLCanvasElement;
-    bg.width = BG_W;
-    bg.height = BG_H;
-    this.bgCtx = bg.getContext("2d")!;
-    drawFacilityExterior(this.bgCtx, BG_W, BG_H, 0, 1);
-
     this.root = el("div", "scene shift-complete", [
-      el("div", "sc-bg", [bg]),
       el("div", "sc-shade"),
       el("div", "sc-card", [
         el("div", "sc-kicker", [`Night ${night} · 12:00 AM – 6:00 AM`]),
@@ -62,11 +52,20 @@ export class ShiftCompleteScene implements Scene {
   enter(): void {
     this.game.audio.setRain(0.25, false, 4);
     this.game.audio.setHum(0, 2);
+    this.game.exterior.set("dawn");
   }
 
   update(dt: number): void {
     this.t += dt / this.game.params.speed;
-    drawFacilityExterior(this.bgCtx, BG_W, BG_H, this.t, 1);
+    // Walking back out to the car, looking over his shoulder at the building.
+    const { exterior, view } = this.game;
+    const k = smooth(0, 26, this.t);
+    exterior.eye.fov = 48;
+    exterior.eye.position.set(-1.5 - k * 2.2, 1.66, -8.5 + k * 7);
+    exterior.eye.lookAt(1.6 - k * 3, 3.6 + k * 0.8, -21);
+    exterior.eye.updateProjectionMatrix();
+    exterior.update(dt);
+    view.render(exterior.scene, exterior.eye, exterior.lights.exposure);
   }
 
   exit(): void {}
