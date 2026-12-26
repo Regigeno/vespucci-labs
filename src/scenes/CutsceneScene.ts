@@ -1,31 +1,16 @@
-import { STAGE_H, STAGE_W } from "../constants";
+import * as THREE from "three";
 import type { Game, Scene } from "../game";
-import { RainLayer } from "../fx/Rain";
-import { drawCutsceneApproach, drawCutsceneDoor } from "../gfx/rooms/exteriorScenes";
+import { lerp, smooth } from "../gfx/palette";
 import type { VoiceHandle } from "../audio/AudioEngine";
 import { CUTSCENE_TIMING as T, SASHA_CALL } from "../script/cutscene";
 import { SPEAKER_NAMES, lineDuration } from "../script/dialogue";
 import { el } from "../ui/dom";
 
-const SHOT_W = 1280;
-const SHOT_H = 720;
-
-const smooth = (a: number, b: number, t: number): number => {
-  const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
-  return x * x * (3 - 2 * x);
-};
+/** Steps per second while walking. */
+const CADENCE = 1.75;
 
 export class CutsceneScene implements Scene {
   readonly root: HTMLElement;
-  private readonly camera: HTMLElement;
-  private readonly shotA: HTMLElement;
-  private readonly shotB: HTMLElement;
-  private readonly canvasA: HTMLCanvasElement;
-  private readonly ctxA: CanvasRenderingContext2D;
-  private readonly canvasB: HTMLCanvasElement;
-  private readonly ctxB: CanvasRenderingContext2D;
-  private readonly reader: HTMLElement;
-  private readonly rain: RainLayer;
   private readonly subtitle: HTMLElement;
   private readonly subtitleName: HTMLElement;
   private readonly subtitleText: HTMLElement;
@@ -46,26 +31,6 @@ export class CutsceneScene implements Scene {
   private finished = false;
 
   constructor(private readonly game: Game) {
-    this.canvasA = el("canvas", "cs-canvas") as HTMLCanvasElement;
-    this.canvasA.width = SHOT_W;
-    this.canvasA.height = SHOT_H;
-    this.ctxA = this.canvasA.getContext("2d")!;
-    drawCutsceneApproach(this.ctxA, SHOT_W, SHOT_H, 0);
-
-    this.canvasB = el("canvas", "cs-canvas") as HTMLCanvasElement;
-    this.canvasB.width = SHOT_W;
-    this.canvasB.height = SHOT_H;
-    this.ctxB = this.canvasB.getContext("2d")!;
-    drawCutsceneDoor(this.ctxB, SHOT_W, SHOT_H, 0);
-
-    this.shotA = el("div", "cs-shot", [this.canvasA]);
-    this.shotB = el("div", "cs-shot", [this.canvasB]);
-    this.reader = el("div", "cs-reader");
-    this.shotB.append(this.reader);
-    this.shotB.style.opacity = "0";
-    this.camera = el("div", "cs-camera", [this.shotA, this.shotB]);
-    this.rain = new RainLayer({ width: STAGE_W, height: STAGE_H, density: 700, wind: 0.08, lens: true, horizon: 0.6 });
-
     this.subtitleName = el("span", "sub-name");
     this.subtitleText = el("span", "sub-text");
     this.subtitle = el("div", "subtitle cs-subtitle", [this.subtitleName, this.subtitleText]);
@@ -86,8 +51,6 @@ export class CutsceneScene implements Scene {
     this.skipRing = el("div", "skip-hint", [el("span", "skip-fill"), "Hold Space to skip"]);
 
     this.root = el("div", "scene cutscene", [
-      this.camera,
-      this.rain.canvas,
       el("div", "cs-grade"),
       el("div", "letterbox top"),
       el("div", "letterbox bottom"),
@@ -107,6 +70,7 @@ export class CutsceneScene implements Scene {
   enter(): void {
     this.game.audio.setRain(1, false, 3);
     this.game.audio.setHum(0);
+    this.game.exterior.set("storm");
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
   }
@@ -127,39 +91,42 @@ export class CutsceneScene implements Scene {
     this.updateDialogue(t);
     this.updateEvents(t);
 
-    if (t <= T.shotSwapEnd + 0.5) drawCutsceneApproach(this.ctxA, SHOT_W, SHOT_H, t);
-    if (t >= T.shotSwapStart - 0.5) drawCutsceneDoor(this.ctxB, SHOT_W, SHOT_H, t);
-
-    this.rain.intensity = 1 - smooth(T.fadeOut, T.titleCard, t) * 0.6;
-    this.rain.update(dt);
-    this.rain.draw();
-
     const seconds = Math.max(0, Math.floor(t + 214));
     this.callTimer.textContent = `${Math.floor(seconds / 60)}:${(seconds % 60).toString().padStart(2, "0")}`;
   }
 
+  /** One unbroken walk: through the gate, across the lot, up to the card reader, in. */
   private updateCamera(dt: number, t: number): void {
+    const { exterior, view } = this.game;
     const walking = 1 - smooth(T.stopWalking - 2.5, T.stopWalking, t);
-    const prevPhase = this.phase;
-    this.phase += dt * Math.PI * 2 * 0.9 * walking;
-    if (Math.floor(prevPhase / Math.PI) !== Math.floor(this.phase / Math.PI)) this.game.audio.footstep();
+    const before = this.phase;
+    this.phase += dt * Math.PI * CADENCE * walking;
+    if (Math.floor(before / Math.PI) !== Math.floor(this.phase / Math.PI)) this.game.audio.footstep();
 
-    const bobY = Math.sin(this.phase * 2) * 7 * walking;
-    const bobX = Math.sin(this.phase) * 6 * walking;
-    const roll = Math.sin(this.phase) * 0.45 * walking;
-    const push = smooth(T.doorOpen, T.fadeOut + 0.6, t) * 0.12;
-    this.camera.style.transform = `translate(${bobX}px, ${bobY}px) rotate(${roll}deg) scale(${1.06 + push})`;
+    const walked = Math.min(1, t / T.stopWalking);
+    const inside = smooth(T.doorOpen + 0.3, T.fadeOut + 1.4, t);
+    const z = lerp(lerp(23, -18.7, 1 - (1 - walked) ** 1.12), -21.6, inside);
+    const x = lerp(lerp(1.5, 0.45, smooth(0.1, 0.9, walked)), 0.05, inside);
+    const eye = exterior.eye;
+    eye.fov = 50 - 6 * smooth(T.shotSwapStart, T.stopWalking, t);
+    eye.position.set(x + Math.sin(this.phase) * 0.028 * walking, 1.66 + Math.abs(Math.cos(this.phase)) * 0.038 * walking, z);
 
-    const a = smooth(0, T.shotSwapEnd, t);
-    this.shotA.style.transformOrigin = "76.6% 59%";
-    this.shotA.style.transform = `scale(${1 + a * 1.25})`;
-    const swap = smooth(T.shotSwapStart, T.shotSwapEnd, t);
-    this.shotA.style.opacity = String(1 - swap);
-    this.shotB.style.opacity = String(swap);
-    this.shotA.style.filter = `blur(${swap * 4}px)`;
-    const b = smooth(T.shotSwapStart, T.stopWalking, t);
-    this.shotB.style.transformOrigin = "60% 50%";
-    this.shotB.style.transform = `scale(${1.02 + b * 0.42})`;
+    // He looks the place over, checks the mast on the thunder, then finds the reader.
+    const near = smooth(T.shotSwapStart - 4, T.shotSwapEnd + 3, t);
+    const glance = smooth(8, 10.5, t) * (1 - smooth(14, 17, t));
+    const swipe = smooth(T.hangUp - 0.2, T.keycard - 0.3, t) * (1 - smooth(T.keycard + 0.4, T.doorOpen + 0.2, t));
+    LOOK.set(
+      lerp(3.2 + Math.sin(t * 0.21) * 1.6 - glance * 6.5, 0.15, near) + swipe * 0.62,
+      lerp(4.6 + glance * 4.5, 1.6, near) - swipe * 0.2,
+      z < -20 ? -26 : -21,
+    );
+    eye.lookAt(LOOK);
+    eye.rotation.z += Math.sin(this.phase) * 0.005 * walking;
+    eye.updateProjectionMatrix();
+
+    exterior.rainfall = 1 - inside;
+    exterior.update(dt);
+    view.render(exterior.scene, eye, exterior.lights.exposure);
   }
 
   private updateDialogue(t: number): void {
@@ -185,13 +152,11 @@ export class CutsceneScene implements Scene {
 
   private updateEvents(t: number): void {
     this.once("thunder", t >= 9, () => {
-      this.rain.lightning();
-      this.root.classList.add("flash");
-      window.setTimeout(() => this.root.classList.remove("flash"), 140);
+      this.game.exterior.lightning();
       window.setTimeout(() => this.game.audio.thunder(), 900);
     });
     this.once("thunder2", t >= 38.5, () => {
-      this.rain.lightning();
+      this.game.exterior.lightning();
       window.setTimeout(() => this.game.audio.thunder(), 1400);
     });
     this.once("hangup", t >= T.hangUp, () => {
@@ -200,9 +165,12 @@ export class CutsceneScene implements Scene {
     });
     this.once("keycard", t >= T.keycard, () => {
       this.game.audio.keycard(true);
-      this.reader.classList.add("ok");
+      this.game.exterior.granted = true;
     });
-    this.once("door", t >= T.doorOpen, () => this.game.audio.doorOpen());
+    this.once("door", t >= T.doorOpen, () => {
+      this.game.audio.doorOpen();
+      this.game.exterior.door = 1;
+    });
     this.once("fade", t >= T.fadeOut, () => {
       this.blackout.classList.add("on");
       this.game.audio.setRain(0.6, true, 2.5);
@@ -250,3 +218,5 @@ export class CutsceneScene implements Scene {
     if (e.key === " " || e.key === "Escape") this.skipKey = false;
   }
 }
+
+const LOOK = new THREE.Vector3();

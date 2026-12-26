@@ -1,5 +1,8 @@
 import type { Game, Scene } from "../game";
 import { NoiseLayer } from "../fx/Noise";
+import { smooth } from "../gfx/palette";
+import type { AgentId } from "../sim/types";
+import { atHome } from "../three/world/Facility";
 import { el } from "../ui/dom";
 import { agentName, type NightOutcome } from "./NightScene";
 
@@ -13,6 +16,7 @@ export class GameOverScene implements Scene {
   private t = 0;
   private shown = 0;
   private leaving = false;
+  private readonly agent: AgentId;
   private readonly line: string;
   private readonly speaker: "amos" | "tape";
 
@@ -20,6 +24,7 @@ export class GameOverScene implements Scene {
     private readonly game: Game,
     outcome: NightOutcome,
   ) {
+    this.agent = outcome.agent ?? "gpt";
     const firstNight = game.campaign.night <= 1;
     this.amos = el("span", "go-amos-text");
     this.line = firstNight ? AMOS_LINE : TAPE_LINE;
@@ -56,7 +61,8 @@ export class GameOverScene implements Scene {
   update(dt: number): void {
     const real = dt / this.game.params.speed;
     this.t += real;
-    this.noise.draw(real, Math.max(0.35, 1 - this.t * 0.4));
+    this.noise.draw(real, Math.max(0.12, 1 - this.t * 0.4));
+    this.office(real);
     if (this.t > 1.8 && this.shown < this.line.length) {
       if (this.shown === 0) this.game.audio.speak(this.speaker, 3.2);
       this.shown = Math.min(this.line.length, this.shown + real * 26);
@@ -67,6 +73,19 @@ export class GameOverScene implements Scene {
 
   exit(): void {
     window.removeEventListener("keydown", this.onKey);
+  }
+
+  /** The station's own camera, still recording. */
+  private office(dt: number): void {
+    const { facility, view } = this.game;
+    facility.place({ locations: atHome({ [this.agent]: "office" }) }, dt);
+    const camera = facility.film(
+      { pos: [3.05, 2.55, 4.75], look: [0.75 + Math.sin(this.t * 0.4) * 0.05, 0.85, 0.6], fov: 58 },
+      { power: true, tube: Math.sin(this.t * 9) * Math.sin(this.t * 3.7) > 0.5 ? 0.25 : 0.6, hours: 3 },
+      dt,
+      { id: this.agent, pos: [-0.35, 0, 2.55], yaw: Math.PI - 0.5 + smooth(3, 6, this.t) * 1.55, pose: "airlock" },
+    );
+    view.render(facility.scene, camera, facility.lights.exposure * 0.85);
   }
 
   private onKey(e: KeyboardEvent): void {

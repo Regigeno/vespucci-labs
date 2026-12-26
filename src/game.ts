@@ -14,6 +14,7 @@ import { NIGHT_PAY, OT_PAY, clearCampaign, loadCampaign, newCampaign, saveCampai
 
 import { STAGE_H, STAGE_W } from "./constants";
 import { View3D } from "./three/View3D";
+import { Exterior } from "./three/world/Exterior";
 import { Facility } from "./three/world/Facility";
 
 export interface Scene {
@@ -46,6 +47,7 @@ export class Game {
   readonly view: View3D;
   campaign: Campaign;
   private facilityWorld: Facility | null = null;
+  private exteriorWorld: Exterior | null = null;
   private readonly fade: HTMLElement;
   private scene: Scene | null = null;
   private last = performance.now();
@@ -112,6 +114,12 @@ export class Game {
   get facility(): Facility {
     this.facilityWorld ??= new Facility(this.view.lowPower ? 512 : 1024);
     return this.facilityWorld;
+  }
+
+  /** The lot and the building, for the title and the story scenes. */
+  get exterior(): Exterior {
+    this.exteriorWorld ??= new Exterior(this.view.lowPower ? 512 : 1024);
+    return this.exteriorWorld;
   }
 
   get nightOneComplete(): boolean {

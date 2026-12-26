@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { clamp, valueNoise } from "../../gfx/palette";
 import { ROSTER, homeCell, type AgentId, type CellId, type NodeId } from "../../sim/types";
-import { createAgent, placeFace, type AgentModel, type PoseVariant } from "../agents";
+import { createAgent, placeFace, type AgentModel, type AgentPose, type PoseVariant } from "../agents";
 import { deg, type V3 } from "../kit";
 import { LightRig, type LightPreset } from "../lights";
 import { makeCamera } from "../View3D";
@@ -77,12 +77,42 @@ export interface Occupancy {
   tension?: number;
 }
 
+export interface Shot {
+  pos: V3;
+  look: V3;
+  fov?: number;
+  /** Story prop left on the desk. */
+  desk?: "recorder" | "note";
+}
+
+/** Someone standing in the office for a story scene. */
+export interface Guest {
+  id: AgentId;
+  pos: V3;
+  yaw: number;
+  pose: AgentPose;
+}
+
+export const EYE_FOV = 50;
+
+/** Everyone in their own cell, apart from the ones you name. */
+export function atHome(moved: Partial<Record<AgentId, NodeId>> = {}): Record<AgentId, NodeId> {
+  const locations = {} as Record<AgentId, NodeId>;
+  for (const id of ROSTER) locations[id] = moved[id] ?? homeCell(id);
+  return locations;
+}
+
+const QUIET: OfficeState = {
+  time: 0, hours: 0, sealShut: false, forcedOpen: false, heat: 0, occupied: false, ringing: false,
+  onCall: false, alert: false, tube: 0.95, power: true, fuses: { a: 80, b: 100, seated: "a" },
+};
+
 /** The whole of Sector B2. One scene, one cast; every camera is a different way of looking at it. */
 export class Facility {
   readonly scene = new THREE.Scene();
   readonly office = new Office();
   readonly lights: LightRig;
-  readonly eye = makeCamera(50, EYE, [-0.2, 1.2, 0]);
+  readonly eye = makeCamera(EYE_FOV, EYE, [-0.2, 1.2, 0]);
   readonly agents = new Map<AgentId, AgentModel>();
   private readonly twin: AgentModel;
   private readonly airlock = buildAirlock();
@@ -273,6 +303,24 @@ export class Facility {
       beyond.intensity = 0.9;
     }
     if (!state.sealShut && state.heat > 40) beyond.color.set("#ffb48c");
+  }
+
+  /** Set up the office for a story scene, seen from wherever you like. Returns the camera. */
+  film(shot: Shot, state: Partial<OfficeState>, dt: number, guest?: Guest): THREE.PerspectiveCamera {
+    this.office.recorder.visible = shot.desk === "recorder";
+    this.office.note.visible = shot.desk === "note";
+    this.prepareOffice({ ...QUIET, time: this.time, ...state }, dt, 0);
+    if (guest) {
+      const model = this.agent(guest.id);
+      model.root.visible = true;
+      model.root.position.set(...guest.pos);
+      model.root.rotation.y = guest.yaw;
+      model.setPose(guest.pose, "standard", true);
+      model.update(dt, { time: this.time, tension: 0.5, lookAt: LENS.set(...shot.pos) });
+    }
+    aim(this.eye, shot.fov ?? EYE_FOV, shot.pos, shot.look);
+    this.eye.updateMatrixWorld();
+    return this.eye;
   }
 
   /** It is in the room. Only the flicker shows you. */

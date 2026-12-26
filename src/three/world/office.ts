@@ -36,6 +36,14 @@ export class Office {
   readonly root = new THREE.Group();
   readonly monitor = new THREE.Group();
   readonly phone = new THREE.Group();
+  /** Props that only the story scenes put on the desk. */
+  readonly recorder = new THREE.Group();
+  readonly note: THREE.Group;
+  /** Tape speed, 0 when stopped. */
+  playing = 0;
+  private readonly reels = [new THREE.Group(), new THREE.Group()];
+  private readonly recLamp = ownMat({ color: "#1c0705", emissive: PALETTE.alertRed, glow: 0 });
+  private readonly needle = new THREE.Group();
   readonly fuseA: THREE.Object3D;
   readonly fuseB: THREE.Object3D;
   private readonly shutter = new THREE.Group();
@@ -60,6 +68,8 @@ export class Office {
     this.buildDesk();
     this.screen = this.buildMonitor();
     this.buildPhone();
+    this.buildRecorder();
+    this.note = this.buildNote();
     this.shutterPaint = this.buildShutter();
     this.buildWallPieces();
     this.fuses = { a: this.buildFuse("A", -0.45 + 0.38), b: this.buildFuse("B", -0.45 - 0.38) };
@@ -219,6 +229,59 @@ export class Office {
     this.phone.position.set(-0.24, 0.76, 1.4);
     this.phone.rotation.y = -0.12;
     this.root.add(this.phone);
+  }
+
+  private buildRecorder(): void {
+    const k = new Kit();
+    const shell = mat({ color: "#2b2f31", rough: 0.45, metal: 0.3 });
+    k.round(shell, 0.36, 0.075, 0.27, 0.014, [0, 0.0375, 0]);
+    k.box(M.steelLight(), 0.345, 0.004, 0.165, [0, 0.0755, -0.04]);
+    k.box(M.black(), 0.13, 0.02, 0.03, [0, 0.085, 0.022]);
+    for (const x of [-0.05, 0.05]) k.cyl(M.steelLight(), 0.006, 0.006, 0.022, [x, 0.087, 0.004], [0, 0, 0], 12);
+    for (let i = 0; i < 5; i++) k.round(i === 1 ? mat({ color: "#8d2a1e", rough: 0.4 }) : M.beige(), 0.034, 0.016, 0.03, 0.004, [-0.13 + i * 0.041, 0.082, 0.095], [i === 2 ? 8 : 0, 0, 0]);
+    k.box(M.paper(), 0.085, 0.004, 0.044, [0.118, 0.077, 0.093]);
+    this.recorder.add(k.build());
+    this.reels.forEach((reel, i) => {
+      const r = new Kit();
+      const flange = mat({ color: "#aeb6b9", rough: 0.3, metal: 0.8 });
+      const tape = mat({ color: "#2c1a12", rough: 0.5 });
+      r.cyl(tape, i ? 0.046 : 0.062, i ? 0.046 : 0.062, 0.009, [0, 0, 0], [0, 0, 0], 30);
+      r.cyl(flange, 0.02, 0.02, 0.014, [0, 0.001, 0]);
+      for (let a = 0; a < 3; a++) r.box(flange, 0.148, 0.002, 0.016, [0, 0.0065, 0], [0, a * 60, 0]);
+      r.add(new THREE.TorusGeometry(0.073, 0.003, 6, 36), flange, [0, 0.006, 0], [90, 0, 0]);
+      reel.add(r.build());
+      reel.position.set(i ? 0.086 : -0.086, 0.084, -0.052);
+      this.recorder.add(reel);
+    });
+    this.needle.add(mesh(new THREE.BoxGeometry(0.0016, 0.001, 0.03), M.led("#ff4a30"), [0, 0, -0.015]));
+    this.needle.position.set(0.118, 0.0805, 0.11);
+    const lamp = mesh(new THREE.SphereGeometry(0.006, 10, 8), this.recLamp, [0.045, 0.079, 0.095]);
+    this.recorder.add(this.needle, lamp);
+    this.recorder.position.set(0.05, 0.768, 1.68);
+    this.recorder.rotation.y = -0.16;
+    this.recorder.visible = false;
+    this.root.add(this.recorder);
+  }
+
+  private buildNote(): THREE.Group {
+    const note = new THREE.Group();
+    const page = label(0.2, 0.25, (ctx, w, h) => {
+      ctx.fillStyle = "#e6dcc2";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "rgba(90,70,40,0.12)";
+      ctx.fillRect(0, h * 0.49, w, h * 0.012);
+      ctx.fillStyle = "#232026";
+      ctx.font = `italic 600 ${h * 0.088}px Georgia, serif`;
+      ["Stay at the", "station until", "seven.", "", "Be very sure."].forEach((line, i) => ctx.fillText(line, w * 0.12, h * (0.2 + i * 0.13)));
+    }, { px: 420 });
+    page.rotation.x = -Math.PI / 2;
+    page.receiveShadow = true;
+    note.add(page);
+    note.position.set(0.04, 0.772, 1.7);
+    note.rotation.y = 0.1;
+    note.visible = false;
+    this.root.add(note);
+    return note;
   }
 
   private buildShutter(): THREE.MeshStandardMaterial {
@@ -401,6 +464,13 @@ export class Office {
       fuse.lamp.emissiveIntensity = seated && s.power ? 1.6 : 0;
       const seat = seated ? 0 : 0.055;
       fuse.slot.position.z += (5.23 - seat - fuse.slot.position.z) * damp(10, dt);
+    }
+
+    if (this.recorder.visible) {
+      this.reels[0].rotation.y -= dt * this.playing * 2.1;
+      this.reels[1].rotation.y -= dt * this.playing * 2.7;
+      this.needle.rotation.y = 0.7 - this.playing * (0.7 + 0.5 * Math.sin(s.time * 13) * Math.sin(s.time * 4.3));
+      this.recLamp.emissiveIntensity = this.playing * 1.8;
     }
 
     const p = this.motes.geometry.attributes.position as THREE.BufferAttribute;

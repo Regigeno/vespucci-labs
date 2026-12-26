@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { STAGE_H, STAGE_W } from "../constants";
 import { clamp, damp } from "../gfx/palette";
 import { stageRect } from "../three/View3D";
-import { EYE, type Facility } from "../three/world/Facility";
+import { EYE, EYE_FOV, type Facility } from "../three/world/Facility";
 import type { OfficeState } from "../three/world/office";
 import { el } from "../ui/dom";
 
@@ -40,6 +40,10 @@ export class OfficeView {
     onPhone: () => void,
     onSwap: (which: "a" | "b") => void,
   ) {
+    this.camera.fov = EYE_FOV;
+    this.camera.updateProjectionMatrix();
+    facility.office.recorder.visible = false;
+    facility.office.note.visible = false;
     this.monitor = el("button", "hotspot office-monitor", [], { "aria-label": "Raise terminal" });
     this.monitor.addEventListener("click", onMonitor);
     this.phone = el("button", "hotspot office-phone", [el("span", "office-phone-hint", ["E · answer"])], { "aria-label": "Answer phone" });

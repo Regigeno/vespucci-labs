@@ -69,12 +69,6 @@ button {
   overflow: clip;
 }
 
-.rain-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
 /* ------------------------------------------------------------------ splash */
 
 .splash {
@@ -82,7 +76,7 @@ button {
   place-content: center;
   text-align: center;
   gap: 22px;
-  background: #030405;
+  background: radial-gradient(ellipse at 50% 50%, rgba(3, 4, 5, 0.72), rgba(3, 4, 5, 0.3) 60%, rgba(3, 4, 5, 0.7));
   cursor: pointer;
 }
 
@@ -95,7 +89,7 @@ button {
 
 .splash-note {
   font-size: 15px;
-  color: rgba(233, 228, 216, 0.45);
+  color: rgba(233, 228, 216, 0.68);
 }
 
 .splash-prompt {
@@ -118,26 +112,6 @@ button {
 }
 
 /* ------------------------------------------------------------------ title */
-
-.title-bg-wrap {
-  position: absolute;
-  inset: 0;
-  overflow: clip;
-}
-
-.title-bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  filter: saturate(0.85) contrast(1.08) brightness(0.9);
-  will-change: transform;
-}
-
-.title.flash .title-bg {
-  filter: saturate(0.4) contrast(1.2) brightness(1.9);
-}
 
 .fog {
   position: absolute;
@@ -362,54 +336,6 @@ button {
 }
 
 /* ------------------------------------------------------------------ cutscene */
-
-.cutscene {
-  background: #000;
-}
-
-.cs-camera {
-  position: absolute;
-  inset: -40px;
-  will-change: transform;
-}
-
-.cs-shot {
-  position: absolute;
-  inset: 0;
-  overflow: clip;
-  will-change: transform, opacity;
-}
-
-.cs-shot img,
-.cs-shot canvas {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  filter: contrast(1.08) saturate(0.9);
-}
-
-.cutscene.flash .cs-shot img,
-.cutscene.flash .cs-shot canvas {
-  filter: contrast(1.2) brightness(2.2) saturate(0.4);
-}
-
-.cs-reader {
-  position: absolute;
-  left: 50.1%;
-  top: 44%;
-  width: 1%;
-  height: 1.6%;
-  border-radius: 50%;
-  background: rgba(255, 40, 30, 0.95);
-  box-shadow: 0 0 12px 6px rgba(255, 40, 30, 0.45);
-  animation: blink 1.4s steps(2) infinite;
-}
-
-.cs-reader.ok {
-  background: rgba(60, 255, 120, 0.95);
-  box-shadow: 0 0 14px 8px rgba(60, 255, 120, 0.5);
-  animation: none;
-}
 
 @keyframes blink {
   50% {
@@ -1909,27 +1835,6 @@ button {
   place-items: center;
 }
 
-.sc-bg {
-  position: absolute;
-  inset: 0;
-}
-
-.sc-bg img,
-.sc-bg canvas {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  filter: saturate(1.1) brightness(1.06) contrast(0.96);
-  transform: scale(1.08);
-  animation: sc-pan 30s linear forwards;
-}
-
-@keyframes sc-pan {
-  to {
-    transform: scale(1.18) translateX(-2%);
-  }
-}
-
 .sc-shade {
   position: absolute;
   inset: 0;
@@ -2025,17 +1930,10 @@ button {
   justify-content: space-between;
 }
 
-.sc-countdown {
-  font-size: 12px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: rgba(233, 228, 216, 0.35);
-}
-
 /* game over */
 
 .game-over {
-  background: #050505;
+  background: radial-gradient(ellipse, rgba(5, 5, 5, 0.62), rgba(5, 5, 5, 0.25));
   display: grid;
   place-items: center;
 }
@@ -2262,18 +2160,11 @@ button {
   justify-content: center;
   gap: 14px;
   padding: 80px 100px;
-  background: #100e0c;
+  background: linear-gradient(90deg, rgba(8, 7, 6, 0.9) 0%, rgba(8, 7, 6, 0.66) 38%, transparent 68%);
   color: #e9e4d8;
 }
 .overtime {
-  background: #050403;
   color: #e9e4d8;
-}
-.ot-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
 }
 .ot-hud {
   position: absolute;
@@ -2298,31 +2189,6 @@ button {
 .ot-shock {
   background: #6d1d16;
 }
-.intro-backdrop {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at 50% 40%, rgba(70, 60, 40, 0.25), transparent 55%),
-    #07080a;
-}
-.intro-mark {
-  position: absolute;
-  left: 80px;
-  bottom: 160px;
-  width: 220px;
-  height: 80px;
-  border: 1px solid rgba(215, 194, 122, 0.35);
-}
-.intro-mark.tape {
-  background: repeating-linear-gradient(90deg, #1a140e 0 14px, #2a2118 14px 18px);
-}
-.intro-mark.call {
-  border-radius: 40px;
-  background: #14181c;
-}
-.intro-mark.note {
-  background: #e6d7b8;
-}
 .ot-kicker {
   letter-spacing: 0.18em;
   color: #d7c27a;
@@ -2337,7 +2203,7 @@ button {
   max-width: 760px;
   line-height: 1.45;
 }
-.ot-stage,
+
 .ot-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2445,4 +2311,47 @@ button {
   object-fit: cover;
   background: #12161b;
   margin-bottom: 8px;
+}
+
+/* Security-camera overlay for the tapes. */
+.intro-feed {
+  position: absolute;
+  inset: 0;
+  display: none;
+  backdrop-filter: saturate(0.35) contrast(1.15);
+}
+
+.intro-feed.on {
+  display: block;
+}
+
+.intro-noise {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  opacity: 0.5;
+}
+
+.intro-feed-code {
+  position: absolute;
+  right: 60px;
+  top: 104px;
+  font-family: var(--mono);
+  font-size: 22px;
+  letter-spacing: 0.12em;
+  color: rgba(233, 228, 216, 0.85);
+}
+
+.choice-scene .ot-title,
+.ending-scene .ot-title {
+  max-width: 700px;
+  font-size: 60px;
+  font-weight: 200;
+  letter-spacing: 0.04em;
+}
+
+.choice-scene .ot-status,
+.ending-scene .ot-status {
+  max-width: 600px;
+  font-size: 19px;
 }
